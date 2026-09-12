@@ -50,6 +50,7 @@ from app.schemas.pets import (
 from app.schemas.members import (
     MemberUpdate,
     MemberOut,
+    MemberDeleteRequest,
     MemberDirectPayUpdate,
     MemberSummary,
     MemberBriefOut,
@@ -182,6 +183,7 @@ __all__ = [
     "LoginRequest",
     "MarkPaidRequest",
     "MemberBriefOut",
+    "MemberDeleteRequest",
     "MemberDirectPayUpdate",
     "MemberOut",
     "MemberServiceOut",

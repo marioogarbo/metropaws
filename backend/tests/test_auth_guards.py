@@ -11,24 +11,13 @@ hole.
 import re
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app import auth as auth_utils
 from app import main
 from app import models
-from app.database import get_db
 from tests.api_surface import DOCS_ROUTES, route_table, routes_under
 
 PARAM = re.compile(r"\{[^}]+\}")
-
-
-@pytest.fixture
-def client(db):
-    """The real app, talking to the test database."""
-    main.app.dependency_overrides[get_db] = lambda: db
-    with TestClient(main.app) as test_client:
-        yield test_client
-    main.app.dependency_overrides.clear()
 
 
 def _user(db, role: models.UserRole) -> models.User:

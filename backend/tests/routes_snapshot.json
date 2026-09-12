@@ -9,6 +9,7 @@
   "DELETE /admin/plans/{plan_id}",
   "DELETE /admin/promos/{promo_id}",
   "DELETE /admin/reimbursement-providers/{provider_id}",
+  "DELETE /members/me",
   "DELETE /pets/{pet_id}",
   "GET /",
   "GET /admin/analytics/founding-location",

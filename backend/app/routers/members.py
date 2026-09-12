@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app import models, schemas, auth as auth_utils
 from app import storage
+from app.domain import account_deletion
 from app.routers.payments import reconcile_member_pending_payments
 import asyncio
 import logging
@@ -90,6 +91,38 @@ def update_my_profile(
     db.commit()
     db.refresh(member)
     return member
+
+
+@router.delete("/me", status_code=204)
+def delete_my_account(
+    payload: schemas.MemberDeleteRequest,
+    current_user: models.User = Depends(auth_utils.require_member),
+    db: Session = Depends(get_db),
+):
+    """Close the caller's own account — App Store Guideline 5.1.1(v).
+
+    Anonymizes rather than hard-deletes, per the published Privacy Policy §5;
+    `app/domain/account_deletion.py` holds the rules and the reasoning for what
+    is erased and what is retained.
+
+    Deliberately NOT blocked by an active plan or a pending payment. Apple
+    requires deletion to be available, not conditional, and Agreement §21
+    already says termination does not clear obligations incurred before it. The
+    app warns the member that an active plan is forfeited before it calls this.
+
+    `require_member`, not `get_current_user`: an admin or clinic login has no
+    Member row to anonymize, and must not be closable through this route.
+    """
+    if not auth_utils.verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(status_code=403, detail="Password is incorrect")
+
+    member = db.query(models.Member).filter(models.Member.user_id == current_user.id).first()
+    if not member:
+        raise HTTPException(status_code=404, detail="Member profile not found")
+
+    account_deletion.close_member_account(db, member, current_user)
+    db.commit()
+    return None
 
 
 @router.post("/me/photo", response_model=schemas.MemberOut)

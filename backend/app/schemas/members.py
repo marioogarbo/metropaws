@@ -26,6 +26,18 @@ class MemberUpdate(BaseModel):
         return validate_ph_phone(v)
 
 
+class MemberDeleteRequest(BaseModel):
+    """Body of `DELETE /members/me`.
+
+    The password is re-checked at the point of deletion rather than trusting the
+    bearer token alone: the token lives for 7 days in the device keychain, so
+    anyone holding an unlocked phone would otherwise be able to close the
+    account outright.
+    """
+
+    password: str
+
+
 class MemberOut(BaseModel):
     id: str
     user_id: str

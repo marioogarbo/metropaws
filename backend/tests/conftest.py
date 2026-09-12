@@ -55,6 +55,20 @@ def db():
 
 
 @pytest.fixture
+def client(db):
+    """The real app, talking to the test database."""
+    from fastapi.testclient import TestClient  # noqa: E402
+
+    from app import main  # noqa: E402
+    from app.database import get_db  # noqa: E402
+
+    main.app.dependency_overrides[get_db] = lambda: db
+    with TestClient(main.app) as test_client:
+        yield test_client
+    main.app.dependency_overrides.clear()
+
+
+@pytest.fixture
 def make_plan(db):
     def _make_plan(price: int, **overrides) -> models.Plan:
         plan = models.Plan(
