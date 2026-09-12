@@ -331,3 +331,36 @@
     }
   }
 }
+
+/* Print, for the wellness check's "Print or save as PDF".
+   Outbound email is down, so the PDF is the only takeaway a visitor gets. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  /* Browsers drop background graphics by default, so the navy score panel
+     would otherwise print as an empty white rectangle with invisible white
+     text inside it. Invert it to a bordered white block instead of fighting
+     the browser with print-color-adjust, which users can override anyway. */
+  .mp-print-panel,
+  .mp-print-panel * {
+    background: transparent !important;
+  }
+
+  .mp-print-panel {
+    border: 1px solid var(--color-ink);
+    padding: 1rem;
+  }
+
+  .mp-avoid-break {
+    break-inside: avoid;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
