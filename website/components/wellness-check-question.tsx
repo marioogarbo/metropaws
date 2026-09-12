@@ -44,12 +44,22 @@ export function WellnessCheckQuestion({
   const cardRef = useRef<HTMLDivElement>(null);
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pointerSelection = useRef(false);
+  // A timer started inside an event handler captures the props from the render
+  // it was scheduled in. The answer that handler just recorded only lands in
+  // the NEXT render, so a captured onNext still sees the question as
+  // unanswered and refuses to advance. Call whichever one is current when the
+  // timer actually fires instead.
+  const latestNext = useRef(onNext);
 
   // Move focus to the card on each step so a screen reader reads the new
   // question rather than staying on a button that is now about something else.
   useEffect(() => {
     cardRef.current?.focus({ preventScroll: true });
   }, [index]);
+
+  useEffect(() => {
+    latestNext.current = onNext;
+  });
 
   useEffect(() => {
     return () => {
@@ -65,7 +75,7 @@ export function WellnessCheckQuestion({
     // move selection through a native radio group, so advancing on every
     // change would yank a keyboard user past questions they are still reading.
     if (!pointerSelection.current) return;
-    advanceTimer.current = setTimeout(onNext, 220);
+    advanceTimer.current = setTimeout(() => latestNext.current(), 220);
   }
 
   return (
@@ -167,6 +177,7 @@ export function WellnessCheckQuestion({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
+            if (advanceTimer.current) clearTimeout(advanceTimer.current);
             onNext();
           }}
         >
