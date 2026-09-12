@@ -55,10 +55,18 @@ dev_dependencies:
 
 flutter_launcher_icons:
   android: true
-  ios: false
+  ios: true
   # Brand badge: white shield + gold outline + navy paw on a navy tile.
   # foreground = the original emblem unchanged; background = navy (#222D47).
   # app_icon_navy.png bakes the same margin for the legacy (<API 26) icon.
+  #
+  # iOS reuses image_path (app_icon_navy.png) unchanged, so the iPhone icon is
+  # the same locked framing as Android — emblem at ~49% of the tile, the margin
+  # the client confirmed. iOS applies no inset of its own (it only corner-masks),
+  # so no iOS-specific source is needed to match.
+  # remove_alpha_ios strips the (unused) alpha channel: App Store Connect
+  # rejects an app icon that carries one at all.
+  remove_alpha_ios: true
   image_path: "assets/images/app_icon_navy.png"
   adaptive_icon_background: "#222D47"
   adaptive_icon_foreground: "assets/images/app_icon_fg_navy.png"

@@ -8,6 +8,7 @@ metropaws/
 ├── backend/    FastAPI (Python)      → Render (dev + prod), Root Directory = backend
 ├── website/    Next.js 15 (TypeScript) → Vercel, Root Directory = website
 └── mobile/     Flutter (Dart)         → Android APK / Play Store AAB, built locally
+                                       → iOS scaffolded; needs a Mac to build
 ```
 
 This is a plain polyglot monorepo — no Turborepo/Nx/workspaces. Each project
@@ -46,8 +47,14 @@ signed APK / Play Store AAB locally.
 cd mobile
 flutter pub get
 flutter run
-flutter build apk --release --dart-define=ENV=prod    # release build
+flutter build apk --release --dart-define=ENV=prod    # Android release build
 ```
+
+iOS (`mobile/ios/`) exists but **cannot be built on Windows** — compiling,
+the simulator and archiving all need macOS with Xcode. On a Mac, run
+`cd ios && pod install` first. See
+[`context/features/ios-distribution.md`](context/features/ios-distribution.md)
+for the App Store blockers still open.
 
 ## Engineering context
 

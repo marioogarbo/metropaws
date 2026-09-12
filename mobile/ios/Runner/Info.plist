@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<!-- Brand casing, matching the Android android:label. The template wrote
+	     "Metropaws" from the lowercase pub package name. -->
+	<key>CFBundleDisplayName</key>
+	<string>MetroPaws</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>metropaws</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+
+	<!-- The PayMongo return leg. The backend's /payments/return/{success,failed}
+	     page navigates to metropaws://payment/...?payment_id=..., which
+	     main.dart's AppLinks listener hands to PaymentDeepLinkChannel. This is
+	     the iOS counterpart of the AndroidManifest intent-filter on the same
+	     scheme; without it the return page has nothing to open and the member
+	     is stranded in Safari after paying. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.metropaws.mobile.payment</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>metropaws</string>
+			</array>
+		</dict>
+	</array>
+
+	<!-- Skips the export-compliance question on every TestFlight upload. The
+	     app uses only HTTPS via the standard system libraries, which is the
+	     exemption this key declares. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+
+	<!-- Camera: the QR scanner (mobile_scanner) on the admin/clinic screens,
+	     and the camera source offered by every image_picker slot — a member
+	     registering a pet is usually holding the pet. -->
+	<key>NSCameraUsageDescription</key>
+	<string>MetroPaws uses the camera to scan member QR codes and to take photos of your pet and its documents.</string>
+	<!-- Photo library: image_picker (pet photos, profile photo, vaccination
+	     card) and file_picker (PDF receipts). Apple requires the string even
+	     where the system picker needs no permission grant. -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>MetroPaws needs access to your photos so you can upload pet photos, vaccination cards, and receipts for reimbursement claims.</string>
+
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+
+	<!-- Portrait only. The design runs 28-48sp display type in single-column
+	     layouts with a floating nav capsule; there is no landscape design, and
+	     the Android build is portrait-shaped for the same reason. -->
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+
+	<!-- LIGHT MODE ONLY, the same client decision main.dart pins with
+	     themeMode: ThemeMode.light — but that only governs what Flutter
+	     paints. Without this key, a member whose iPhone is in dark mode gets
+	     dark NATIVE surfaces over the cream UI: the keyboard, the text
+	     selection menu, share sheets, and the system photo picker. Declaring
+	     Light makes iOS itself agree with the app's one theme. -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
+
+	<!-- MUST stay true (the OS default). Flutter drives the status-bar icons
+	     through the view controller, so setting this false silently breaks
+	     every AnnotatedRegion<SystemUiOverlayStyle> in the app — the light
+	     icons the auth screens force over their photo header, and the dark
+	     ones payment_result_screen forces over its cream top. Some Flutter
+	     tooling (e.g. flutter_native_splash) writes false here; don't let it. -->
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
+</dict>
+</plist>
