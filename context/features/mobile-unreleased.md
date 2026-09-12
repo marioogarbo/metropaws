@@ -11,7 +11,9 @@ version in [`android-distribution.md`](./android-distribution.md).
 | `pubspec.yaml` | `1.7.0+14` (bumped in `8270cff`) |
 | Branches | all merged into `main`; `origin/main` is level |
 
-**Nothing is unreleased.** 1.7.0+14 shipped every section this file used to
+**As of 2026-09-07 there ARE unreleased changes again** — see below; the
+`ios-integration` branch carries two that change the Android app as well.
+1.7.0+14 shipped every section this file used to
 carry — monthly instalments, pet health records, light-only theme, navy chrome,
 the auth redesign, the pet card and tier system, the wallet→benefit rename, and
 the Add-a-Pet / claim-form rebuilds with the emergency-pool fix. Production went
@@ -38,7 +40,75 @@ member.
 
 ## Unreleased changes
 
-*(none — add sections here as mobile work lands)*
+### iOS platform + two fixes that also change Android (branch `ios-integration`, 2026-09-07)
+
+Full detail in [`ios-distribution.md`](./ios-distribution.md) and
+`mobile/CLAUDE.md` → **iOS Platform**. Nothing here has been compiled for iOS —
+that needs the Mac.
+
+**Android-affecting — these two ship with the next Play release whether or not
+iOS does:**
+
+1. **Floating nav clearance is now derived from the safe-area inset.**
+   `kNavClearance` was a const 96 that counted no system inset, so the last row
+   of the pet, claims and events lists sat *under* the nav capsule — ~18pt on
+   Android gesture nav, ~48pt-inset devices worse. Now `navClearanceOf(context)`
+   in `member_dashboard_screen.dart`, shared with `_MpNavBar`'s own geometry and
+   pinned by `mobile/test/nav_clearance_test.dart`. **Visible change on Android**
+   — every tab's bottom padding grows. Worth a look on a real device before
+   release.
+2. **In-app account deletion** (Account tab → Delete account). Required by App
+   Store Guideline 5.1.1(v) *and* Google Play's data-deletion policy, which this
+   app has never satisfied on either store. **Needs the backend deployed first**
+   (`DELETE /members/me`), or the row 405s. No schema change, so no migration.
+
+**iOS-only:**
+
+3. `mobile/ios/` created — bundle id `com.metropaws.mobile`, iPhone-only,
+   portrait-only, iOS 13.0. Info.plist carries the `metropaws` URL scheme (the
+   PayMongo return leg), camera + photo-library strings, `UIUserInterfaceStyle
+   = Light`, and `ITSAppUsesNonExemptEncryption = false`.
+4. Navy launch screen with the white logo at 180pt (the template's was white,
+   which flashed before the navy splash). The `centerY` multiplier of 0.836 was
+   derived from the Dart layout, **not measured on device** — check it.
+5. iOS app icons generated from the existing `app_icon_navy.png` with
+   `remove_alpha_ios`. Android icons verified byte-identical afterwards and the
+   16% adaptive inset survived.
+6. `AuthStorage` gained `iOptions` (`first_unlock_this_device`,
+   `synchronizable: false`). No key names changed, so no stored Android token is
+   affected.
+
+### Client documents: two iOS guides now exist, and so does an older one
+
+Issued 2026-09-07 as PDFs 02 and 03 in `Desktop\Briefs\MetroPaws\` (see
+[`ios-distribution.md`](./ios-distribution.md) for paths and the re-render command).
+
+> **Reconcile before sending anything to the client.**
+> `ios-setup-and-deployment-guide.pdf` (26 Aug 2026, docforge, 4 pages) already
+> covers the same two halves — club-side Apple enrolment and developer-side
+> publishing — for the same client, and it is tied to the approved quote dated
+> 23 April 2026. The new pair is longer and sourced to Apple's current docs, but
+> nothing marks the old one superseded. Known disagreements:
+>
+> - **Apple verification timeline.** The old guide says budget 2-4 weeks; the new
+>   one says 3-5 business days to first contact, up to two weeks. Both are
+>   defensible; two numbers under one brand are not.
+> - **Company name.** The old guide writes `Metropaws Wellness Club Philippines,
+>   Inc.` (lower-case p) — a THIRD spelling alongside the receipts and the
+>   Privacy Policy. This is the same mismatch guide 02's Step 0 exists to fix,
+>   and Apple matches the D-U-N-S record character for character.
+>
+> Decide one of: retire the old PDF, or keep it as the quote-attached summary and
+> have it point at 02/03 for detail. Do not just send all three.
+
+**The same content also lives in the repo** at `mobile/docs/APPLE_DEVELOPER_ACCOUNT_SETUP.md`
+and `mobile/docs/IOS_RELEASE_GUIDE.md`, which is a drift risk: three copies of
+two documents. Either keep the repo copies as the developer-facing source and
+re-render the PDFs from them, or delete the repo copies and treat
+`Desktop\Briefs\` `_source\` as canonical. Not yet decided.
+
+**Not done:** Apple Developer Program enrolment, `pod install`, any compile,
+TestFlight, the payment-classification review notes, a demo account.
 
 ---
 

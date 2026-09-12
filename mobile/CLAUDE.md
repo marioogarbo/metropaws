@@ -8,7 +8,7 @@ AI coding-agent instructions for this directory. MUST read this entire file befo
 
 ### Filesystem Scope
 
-MUST ONLY write code inside `lib/`, `assets/`, `pubspec.yaml`, and `android/app/src/`. NEVER touch infrastructure, CI, or build files.
+MUST ONLY write code inside `lib/`, `assets/`, `pubspec.yaml`, `android/app/src/`, and `ios/Runner/`. NEVER touch infrastructure, CI, or build files. `ios/Runner.xcodeproj/project.pbxproj` is a build file — bundle id, deployment target and device family are set there, so changing one is a hard stop, not routine work.
 
 ### Hard Stops — Stop and ask the user before any of these:
 
@@ -120,6 +120,118 @@ MUST use assets from this folder — they supersede anything currently in `asset
 
 ---
 
+## iOS Platform (added 2026-09-07, branch `ios-integration`)
+
+**There is nothing to "port". Flutter builds `lib/` for both platforms** — every
+screen in this app already compiles and runs on iOS unchanged. The work was
+platform scaffolding plus the Android-shaped assumptions in the Dart, not a
+second UI. Do NOT create iOS variants of existing screens.
+
+**Two operational guides exist — read them before re-deriving any of this.**
+[`docs/APPLE_DEVELOPER_ACCOUNT_SETUP.md`](./docs/APPLE_DEVELOPER_ACCOUNT_SETUP.md) covers creating the Apple
+organization account (the client's task); [`docs/IOS_RELEASE_GUIDE.md`](./docs/IOS_RELEASE_GUIDE.md)
+covers Xcode setup, the build, TestFlight and App Store review (the developer's).
+The client-facing deliverables are typeset PDFs under `Desktop\Briefs\MetroPaws\`
+(documents 02 and 03), rendered by the `project-brief` skill from their own
+Markdown in that folder's `_source\`. That means the SAME CONTENT LIVES TWICE —
+here and there — so either update both or delete one; see
+`context/features/ios-distribution.md` for the paths and the re-render command.
+
+**`ios/Runner/PrivacyInfo.xcprivacy` exists but is NOT yet in the Xcode target.**
+Apple requires the manifest inside the built bundle, and adding the file to the
+repo does not add it to `Copy Bundle Resources` — that is a one-time drag in
+Xcode, described in the release guide as stage A2. Its
+`NSPrivacyCollectedDataTypes` must stay in step with the App Store Connect
+privacy answers; a mismatch between the two is the most common privacy
+rejection. `NSPrivacyAccessedAPITypes` declares UserDefaults defensively and
+must be reconciled against Apple's post-upload ITMS email, which is the only
+authoritative list.
+
+**You cannot build iOS on this machine.** Development is on Windows; compiling,
+the simulator, `pod install`, archiving and uploading all require macOS with
+Xcode. `flutter create --platforms=ios` and every file edit below work fine
+here — the build does not. First run on a Mac:
+
+```bash
+cd ios && pod install        # Podfile.lock is NOT committed yet; this creates it
+cd .. && flutter build ios --dart-define=ENV=prod
+```
+
+| Setting | Value | Where |
+|---|---|---|
+| Bundle identifier | `com.metropaws.mobile` (matches the Android `applicationId`) | `project.pbxproj` |
+| Deployment target | iOS 13.0 (Flutter template default) | `project.pbxproj` |
+| Device family | **iPhone only** (`TARGETED_DEVICE_FAMILY = "1"`) | `project.pbxproj` |
+| Orientation | Portrait only | `Info.plist` |
+| Version | `CFBundleShortVersionString` / `CFBundleVersion` come from `pubspec.yaml` | automatic |
+
+- **iPhone-only and portrait-only are deliberate.** The design is single-column
+  with 28–48sp display type and a floating nav capsule; there is no landscape or
+  tablet layout. Claiming iPad support means Apple reviews it on an iPad and
+  rejects what it finds.
+- **`UIUserInterfaceStyle = Light` is load-bearing, not decoration.**
+  `main.dart` pinning `themeMode: ThemeMode.light` only governs what Flutter
+  paints. Without this key a member whose iPhone is in dark mode gets dark
+  NATIVE surfaces over the cream UI — the keyboard, the text-selection menu,
+  share sheets and the system photo picker. This makes iOS itself agree with the
+  app's one theme.
+- **`UIViewControllerBasedStatusBarAppearance` MUST stay `true`.** Flutter drives
+  status-bar icons through the view controller, so `false` silently breaks every
+  `AnnotatedRegion<SystemUiOverlayStyle>` — the light icons the auth screens
+  force over their photo header, and the dark ones `payment_result_screen`
+  forces over its cream top. Some Flutter tooling (`flutter_native_splash`)
+  writes `false` here; don't let it.
+- **`CFBundleURLTypes` registers the `metropaws` scheme** — the iOS counterpart
+  of the AndroidManifest intent-filter. Without it the PayMongo return page has
+  nothing to open and a member who just paid is stranded in Safari. Note the
+  return page sets `window.location.href` on load, which iOS Safari often blocks
+  without a user gesture; the page's visible "Return to MetroPaws" link is the
+  real path on iOS, and the 3s client poll covers it either way.
+- **Permission strings:** `NSCameraUsageDescription` (mobile_scanner QR +
+  image_picker camera) and `NSPhotoLibraryUsageDescription` (image_picker,
+  file_picker). No microphone key — nothing records. No
+  `LSApplicationQueriesSchemes` — every `launchUrl` call is `https`, with no
+  `tel:` or `mailto:` anywhere.
+- **`ITSAppUsesNonExemptEncryption = false`** skips the export-compliance
+  question on every TestFlight upload.
+- **The launch screen is navy with the white logo**, not the template's white.
+  `LaunchScreen.storyboard` paints `#263258` (= `AppColors.navy`, what
+  `_SplashScreen` uses) and centres `LaunchImage` at 180pt — the same width
+  `_SplashScreen` draws it — with a `centerY` **multiplier of 0.836** so the
+  logo sits above centre where Flutter will draw it, instead of jumping ~70pt
+  when the engine takes over. That ratio was derived from the Dart layout, not
+  measured on glass: **verify it on a device.**
+- **App icons come from the same `app_icon_navy.png` as Android** with
+  `remove_alpha_ios: true` (App Store Connect rejects an icon carrying an alpha
+  channel at all). The emblem fills ~49% of the tile — that is the client's
+  locked framing, confirmed after a bigger shield was rejected as "too big", and
+  iOS adds no inset of its own, so the iPhone icon matches Android exactly. Do
+  NOT scale it up to "fill the tile" without asking.
+- **`flutter create` overwrites `.metadata` platform entries.** It replaced the
+  `web` entry with `ios` rather than adding it; the `web` line had to be put
+  back by hand. Check that diff after any `flutter create`. It also drops a
+  template `test/widget_test.dart` that references a non-existent `MyApp` and
+  breaks `flutter test`.
+- **iOS renders on Impeller, always.** Skia was removed from the iOS backend in
+  Flutter 3.29 and `FLTEnableImpeller` no longer works, so the
+  `EnableImpeller=false` meta-data in the AndroidManifest has no iOS
+  counterpart. This app's UI has therefore never been rendered by Impeller. The
+  things to look at first on device are exactly the ones Impeller draws
+  differently: the nav capsule's two-layer shadows, the three tier gradients,
+  and `_CardWatermark`'s 6%-alpha paw emboss.
+- **The `₱` gap looks different on iOS.** The bundled Montserrat subsets don't
+  carry U+20B1, so every peso figure falls through to the platform font — Roboto
+  on Android, SF Pro on iOS. The Home card's 20sp ExtraBold balance is where
+  it shows. Same fix (re-subset the five TTFs), now visible on two platforms.
+- **`PopScope(canPop: false)` disables the iOS edge swipe-back.** It is used on
+  `add_pet_screen` and `reimbursement_screen` to guard an in-progress form, and
+  on iPhone that makes the app-bar back arrow the ONLY way out. Both screens do
+  render one (`add_pet` an explicit `BackButton`, `reimbursement` the automatic
+  leading), so nothing is trapped — but if you add a third `canPop: false`
+  screen, check its arrow exists before shipping to iOS.
+
+---
+
 ## Architecture at a Glance
 
 ```
@@ -143,7 +255,7 @@ Widget (UI) → BLoC (event) → ApiService (HTTP) → FastAPI Backend
 | `core/constants/api_constants.dart`      | Base URL and all endpoint path strings                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `core/models/`                           | Pure Dart data classes — `fromJson` / `toJson` only, no business logic                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `core/services/api_service.dart`         | All HTTP calls using `http` package. Attaches Bearer token from `AuthStorage`.                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `core/services/auth_storage.dart`        | Read/write JWT token and role via `flutter_secure_storage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `core/services/auth_storage.dart`        | Read/write JWT token and role via `flutter_secure_storage`. Carries BOTH `aOptions` and `iOptions` — iOS uses `first_unlock_this_device` (readable after the first unlock, never restored onto a different phone from a backup) with `synchronizable: false` (never through iCloud Keychain). **iOS Keychain items outlive app deletion**, unlike Android's Keystore data, so a delete-and-reinstall comes back signed in; `AuthBloc._onCheck` validates the token and clears it on 401/403/404, but only for role `member`, so an admin/clinic reinstall can return on a stale session.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `core/widgets/mp_button.dart`            | Shared primary button component                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `core/widgets/mp_text_field.dart`        | Shared text input component. Optional `suffixText:` (a unit printed inside the field — keeps "kg" out of the label), `helperText:`, `textCapitalization:`, and `autovalidateMode:` (set validation timing PER FIELD — never on the enclosing `Form`, see the guardrail below). Optional `style:` override (null everywhere by default) — use it to add `fontFeatures: [FontFeature.tabularFigures()]` on currency/amount fields so digits don't jiggle while typing. Also exports `MpFieldIcon(icon)` — the navy-at-55% leading mark used as a field's `prefix:` on the auth screens; never gold (a field ornament is not money or an action).                                                                                                                                                                                                                                                                                                                         |
 | `core/widgets/pet_avatar.dart`           | Shared pet photo / avatar widget                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -155,6 +267,7 @@ Widget (UI) → BLoC (event) → ApiService (HTTP) → FastAPI Backend
 | `core/widgets/agreement_checkbox.dart`   | The "I have read and accept the Membership Agreement, Privacy Policy, and Member Manual" clickwrap row (links open via `url_launcher`). Required-checked before ANY payment: Add-a-Pet plan step and the `_PlanConfirmSheet` in `plan_selection_screen.dart`. The version-stamped legal acceptance is recorded at registration (`register_screen.dart`, `_agreementVersion` must match backend `CURRENT_AGREEMENT_VERSION`) — this widget is the pre-payment reaffirmation. Keep its document list in sync with the registration checkbox. |
 | `core/widgets/mp_paw_backdrop.dart`      | `MpPawBackdrop` — the cream form field of the auth screens: paints the paw-track trail behind its child and applies the bottom safe-area inset. Also exports `MpCentredScroll(padding:, child:)`, a scroll view that centres its child while the child fits the viewport and behaves like a plain `SingleChildScrollView` once it doesn't. Use both together on any new full-bleed auth-style screen instead of re-deriving the layout.
 | `features/auth/`                         | Login + Register screens + `AuthBloc`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `features/member/screens/delete_account_screen.dart` | Member-initiated account closure — App Store Guideline 5.1.1(v). A screen, not a dialog: four consequence lines plus a password field is a cramped scroll in an `AlertDialog`, on the one irreversible action in the app. Reached from the Account tab under Sign out. Anonymisation rules live SERVER-side in `backend/app/domain/account_deletion.py`. |
 | `features/member/`                       | Member dashboard + Pet profile screens + `MemberBloc`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `features/admin/`                        | QR Scanner + Deploy service screens + `AdminBloc`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
@@ -170,6 +283,7 @@ Widget (UI) → BLoC (event) → ApiService (HTTP) → FastAPI Backend
 - **Plan upgrade/renewal (2026-07-28):** Rules live SERVER-SIDE in `backend/app/domain/plan_term_utils.py` — mid-term only a strictly higher plan while benefits are untouched; same/lower plans wait for the renewal window (last 30d) or expiry; every grant REPLACES benefits and restarts the 365-day year. The app only displays state: `PlanQuote` now carries `eligible`/`eligibility` (`new|upgrade|renewal|current_plan|lower_plan|benefits_used`)/`isCurrent` (tolerant defaults for old backends), and `plan_selection_screen.dart` renders a current-plan header ("active until" = `planActivatedAt + 365d`, display-only), a "Current plan" badge (outranks "Popular"), state-aware CTAs (Upgrade/Renew/Switch), and a pre-payment "benefits will be replaced" note on the confirm sheet. **Ineligible plans are HIDDEN, not shown disabled** (client decision 2026-07-29): `_PlansBody._visiblePlans` keeps only `eligible || isCurrent` cards (a null quote — fetch failure — fails open), so same/lower plans and usage-blocked upgrades disappear; when anything was hidden because benefits were already used, one explanatory line renders above the list instead. `_PlanCard` therefore never sees `lower_plan`/`benefits_used`. Entry point for pets WITH plans: `_PlanActionLink` on the Home pet card (under the QR CTA) — "Upgrade plan" / "Renew now" (last 30d) / "Plan expired — Renew", all via the same `_openPlanSelection`. Expired plans: `WalletPet.planStatus`/`planExpiresAt` (from `/members/me/wallet`) gate the Reimbursements Submit tab (inline banner + disabled button — the server 400s anyway) and tag the Benefits hub `WalletPetCard` ("Expired — renew"). Ineligible purchases attempted anyway (stale/old app) get a 409 whose `detail` surfaces verbatim via the existing CheckoutFailed snackbar.
 - **Monthly memberships (2026-08-17, backend live on dev):** A plan can be paid **annually or in monthly instalments** (Agreement Rev. 5A §5.2–§5.10). Backend design is in `context/features/monthly-subscriptions.md` — read it before touching this. Mobile side: `PlanSelectionScreen` shows a `_CadenceToggle` (annual/monthly) **only when a visible plan has `Plan.priceMonthly`**; the choice is screen-level presentation state (`_cadence`, like `_selectedPlan`) and rides to the server as `CheckoutRequested(cadence:)` → `ApiService.createCheckout(..., cadence:)`. **The Pack Discount is annual-only** — it is 15% off a YEAR, so every discount affordance (strike-through, badge, savings line) is suppressed when monthly, on both the card and the confirm sheet. The sheet must always quote the figure the server is about to charge; do not let it fall back to the annual quote. **A monthly member is not immediately covered** — the first instalment buys app access only, and benefits vest after N consecutive payments (6/8/10 planned, 3/3/4 emergency, per plan). Say that before payment, not after. Continuing payments go through `InstallmentRequested(petId)` → `ApiService.payInstallment` → `POST /payments/installment`, which **reuses the existing Checkout* states** so the launch-and-poll handling is unchanged — never discard the returned `paymentId` (same money-path rule as `createCheckout`). `WalletPet` carries `membershipStatus` / `membershipStatusLabel` (§5.7 — render the server's label verbatim, never hardcode the wording) plus `subscriptionNextDueOn` / `subscriptionPaymentsMade`; `isMonthly` keys off the payment count because the wallet only lists pets that already hold a plan. **Nothing bills automatically** — there is no scheduler behind the API and no saved card while QR Ph is the only live method, so the member paying from the app is the mechanism, not a fallback.
 - **Pet health records (2026-08-17):** `HEALTH RECORDS` on `pet_profile_screen.dart` holds the **vaccination card** and **care notes**. Both are member-editable; **no admin or clinic upload path exists**, by decision (Mario, 2026-08-17: "only user can upload this for now") — so never write copy telling a member to ask their clinic or support to do it. That exact string was the bug: the empty state said "Contact your clinic to upload your vaccination record" while clinics have no upload capability and the member had no route at all, because `_VaxSection` was a `StatelessWidget` that only ever *viewed*. It is now stateful and mirrors `_PhotoCompletionSection` deliberately — same re-entrancy guard, same `ApiService.maxUploadBytes` check, same `picked.name` extension trick (never `.path`, which is a blob URL on web), same `onPetUpdated` hand-back. Reuse that pattern for any third upload rather than inventing a variant. `ApiService.uploadVaxCard` now returns the refreshed `Pet` — it returned `void` for months, which is precisely why it sat with zero callers: a caller had nothing to hand back, so the screen could never show what it had just uploaded. The existing-card tile carries a quiet **Replace card** action, because a card goes stale at the next round of shots and without it the member hits the same dead end one upload later. **Care notes moved out of `PET DETAILS`** into this section: they are health information, they were hidden entirely when empty (so nothing revealed the field existed), and editing routes to the existing `PetFormScreen` rather than adding a second editor for one field. Images only, matching registration — the backend also accepts PDF, but two pickers for one task is worse than the missing format. **The larger gap is unchanged:** Manual §5 promises a vaccination *record* (vaccine name, date given, next due, history, reminders) and the model still holds a single `vax_card_url` image — that needs a `PetRecord` table, see `context/features/document-system-alignment.md` item 7.
+- **Account deletion (2026-09-07) — required, and it ANONYMISES:** `DELETE /members/me` (body `{password}`) closes the caller's own account. Store policy demands it: App Store Guideline 5.1.1(v) and Google Play's data-deletion policy both require in-app, member-initiated deletion, and deactivation does not count — the app had no path at all, only an admin-side delete. Mobile: `delete_account_screen.dart` → `AccountDeletionRequested(password)` → `AccountDeleting` / `AccountDeleteSuccess` / `AccountDeleteFailure` on `MemberBloc` (no new BLoC). **The screen does not log anyone out** — it pops `true` and the Account tab dispatches `AuthLogoutRequested`, because `AuthBloc` owns the session. The password is re-checked SERVER-side (403 on mismatch): the token lives 7 days in the device keychain, so a bearer token alone would let anyone holding an unlocked phone end the membership. **The server anonymises, it does not `DELETE FROM`** — rules and reasoning in `backend/app/domain/account_deletion.py`, shaped by the published Privacy Policy §5 ("delete or anonymize … within ninety (90) days, unless required by law to retain"). Personal identifiers, pet names/notes/media, notifications and reset tokens go; payments, subscriptions, claims and service logs stay, stripped of who the person was, because they are financial records and because every one of those tables has a non-nullable FK to `members.id` (and `reimbursements` to `pets.id`) — a real delete would either fail or take the money trail with it. The login email is REWRITTEN to `deleted+<user_id>@deleted.metropaws.invalid` rather than just deactivated: `users.email` is unique, so leaving it would permanently bar the person from signing up again with their own address. **Deliberately not gated on an active plan or a pending payment** — Apple requires deletion to be available, not conditional, and Agreement §21 says termination does not clear prior obligations; the forfeit is stated before the member confirms instead. Copy must keep saying deletion is not a refund request. **KNOWN GAP (verified against the dev DB 2026-09-12): the uploaded FILES survive.** Deletion nulls the URL columns, but `backend/app/storage.py` has no delete function and nothing removes a stored object, so pet photos, the profile photo and vax cards stay in the Supabase bucket at their public URLs. The screen's line "Your pet profiles, photos and vaccination cards are removed" is therefore not true yet — fix the storage side or soften that line, but do not leave them disagreeing.
 - **Role-Based Routing:** After login, MUST route by role: `member` → `MemberDashboard`, `admin` → `AdminScanner`. NEVER expose member screens to admins or vice versa.
 - **Token Storage:** JWT MUST be stored in `flutter_secure_storage` under the consistent key defined in `auth_storage.dart`. NEVER store tokens in `SharedPreferences`.
 - **In-app notifications:** The dashboard AppBar bell is real — badge shows the unread count (polled every 60s via `NotificationsCountRequested` while the shell is alive; `Timer` cancelled in dispose) and opens `features/member    /screens/notifications_screen.dart`. Notifications are created by the **backend** (`reimbursement_utils.notify_status`) alongside status emails — the app only reads/marks-read (`/members/me/notifications*`). Tapping a `reimbursement`-type notification marks it read and opens `ReimbursementScreen(initialTab: 0)` (My Claims). No push (FCM) yet — polling only, so nothing fires while the app is closed; email covers that.
@@ -263,6 +377,24 @@ Widget (UI) → BLoC (event) → ApiService (HTTP) → FastAPI Backend
   - **A half-width dropdown cannot hold "Birth month" at 384dp** — it rendered as "Birth mon…". The group carries the noun (`Date of birth`) so each field is one whole word (`Month`, `Year`). Same reason the vaccination row dropped its "Optional" badge: it cost enough width to print "Vaccination…", and the heading above already says it. Per the spell-it-out rule, a truncated label is worse than a shorter one.
   - **Birth day is clamped to the month** (`_daysInMonth`) and only offered once month and year are set. The flow used to accept 31 February quite happily, and a future birth date was reachable too — `_birthIsFuture` blocks it and the age readout ("About 3 years and 5 months old") is what makes a mistyped year visible at all.
   - **One picker serves all four image slots** (`_Shot` enum + `_pickInto`), replacing four near-identical `_pickX` methods that each had to remember the size check. It offers the camera as well as the gallery — a member registering a pet is usually holding the pet. No media permission is involved (system photo picker), so the Play Store rule above still holds.
+- **THE FLOATING NAV CLEARANCE IS DERIVED, NOT A CONSTANT (2026-09-07).**
+  `navClearanceOf(context)` in `member_dashboard_screen.dart` replaced
+  `const kNavClearance = 96`. The capsule is drawn OVER the page
+  (`extendBody: true`), so each scrollable pads its own foot to clear it, and the
+  bar's own padding ends in the system inset — which is not a fixed number: ~0 on
+  an older Android, ~24 with Android gesture nav, ~48 with the 3-button bar, and
+  **34 on every iPhone with a home indicator**. The old 96 was bar (62) + lift
+  (18) + a guessed 16 and counted no inset at all, so the last row of the pet
+  list, the claims list and the events list sat *under* the capsule by ~18pt on
+  Android and ~28pt on iPhone. The scrim gradient is what made that read as
+  intentional instead of as the bug it was. `_MpNavBar` now reads the same
+  `_kNavBarHeight` / `_kNavBarLift` / `_kNavBarBottomGap` /
+  `_kNavBarFallbackInset` constants, so the space the bar takes and the space
+  left for it cannot disagree again. `test/nav_clearance_test.dart` pins all
+  four insets — a const put back here fails it.
+  - Call sites are `EdgeInsets`, not `const EdgeInsets`, in
+    `member_dashboard_screen` (×4), `benefits_screen` and `events_screen`. Adding
+    a fifth scrollable tab means adding the padding too; nothing enforces it.
 - MUST use `Theme.of(context)` from `theme.dart` — NEVER hardcode colors, font sizes, or spacing
 - MUST maintain 44×44px minimum touch targets on all interactive elements
 - MUST wrap all forms in `SingleChildScrollView` to handle keyboard avoidance
