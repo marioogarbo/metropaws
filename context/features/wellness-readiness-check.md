@@ -18,10 +18,24 @@ prototype persisted anywhere, so the consolidation had nowhere to read from.
 | Discoverability | Out of the nav and the footer. The site-wide **announcement bar is repointed from Founding 50 to the check** and is its only on-site entry point. |
 | Storage without consent | **Store everything, contact details included.** |
 | Expo mode | Visitors' own phones via a printed QR. No kiosk or idle-reset behaviour. |
+| Required fields | **Everything except the spending estimate.** Pet name, pet type, all eight answers, pet parent name, and one contact channel. |
 
-**The consent decision is the one to remember.** Contact details are kept
-whether or not the box is ticked, so the checkbox governs *follow-up contact*
-rather than storage. Three things follow from that and must not drift apart:
+**Two decisions interact here, and both are easy to undo by accident.**
+
+Contact is **required** to see the score. A required field sprung after eight
+taps is what makes a booth visitor feel had, so the hero states up front that a
+name and a mobile or email will be asked for at the end. **If that hero line
+goes, the gate becomes a trap**, and the staff member at the booth is the one
+who wears it. The hero and the contact step have to keep telling the same story.
+
+Consent stays **optional** even though the field above it is not. A tick
+extracted as the price of a result is not freely given, would not survive being
+read back to anyone later, and is worth less than an honest no. Do not "tidy"
+this by making the checkbox required.
+
+Contact details are kept whether or not the box is ticked, so the checkbox
+governs *follow-up contact* rather than storage. Three things follow from that
+and must not drift apart:
 
 - the checkbox copy says "MetroPaws may contact me", not "may store";
 - a line beneath it says plainly that what you enter is saved either way;
@@ -102,6 +116,10 @@ open.
   around 2026-08-22 and there is no SMS path, so the contact step offers a
   callback and the visitor's takeaway is print/save-as-PDF. Revisit that copy
   only once outbound email actually works again.
+- Required fields are enforced **server side as well as in the form**: a
+  model validator rejects a submission with no email and no mobile, so a
+  direct call to the public endpoint cannot add rows nobody can follow up
+  on. Loosening the form alone will not loosen the API.
 - The public POST is rate limited to 30/minute per IP via the extracted
   `app/domain/rate_limit.py`. Deliberately far looser than `/auth/check-email`'s
   5/minute: a booth queue can share one NAT'd address, so a tight limit blocks
