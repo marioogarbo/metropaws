@@ -18,8 +18,6 @@ interface WellnessCheckResultProps {
   petType: string;
   annualSpend: string;
   saveStatus: SaveStatus;
-  contactOffered: boolean;
-  onOfferContact: () => void;
   onCheckAnother: () => void;
 }
 
@@ -27,7 +25,9 @@ const BAND_RANGES = WELLNESS_BANDS.map((band, index) => {
   const above = WELLNESS_BANDS[index - 1];
   return {
     ...band,
-    range: above ? `${band.minimum}-${above.minimum - 1}` : `${band.minimum}-100`,
+    range: above
+      ? `${band.minimum}-${above.minimum - 1}`
+      : `${band.minimum}-100`,
   };
 });
 
@@ -82,8 +82,6 @@ export function WellnessCheckResult({
   petType,
   annualSpend,
   saveStatus,
-  contactOffered,
-  onOfferContact,
   onCheckAnother,
 }: WellnessCheckResultProps) {
   const { totalScore, band, strongAreas, areasToStrengthen, roadmap } = result;
@@ -243,7 +241,10 @@ export function WellnessCheckResult({
         </h3>
         <ol className="mt-5 border-l border-(--color-ink-faint) ps-11 md:grid md:grid-cols-3 md:gap-6 md:border-l-0 md:ps-0">
           {roadmap.map((step, index) => (
-            <li key={step.timeframe} className="mp-avoid-break relative pb-8 md:pb-0">
+            <li
+              key={step.timeframe}
+              className="mp-avoid-break relative pb-8 md:pb-0"
+            >
               <span
                 aria-hidden="true"
                 className="absolute -left-11 flex h-8 w-8 items-center justify-center rounded-full bg-(--color-gold) text-sm font-bold tabular-nums text-(--color-navy) md:static md:mb-4 md:flex"
@@ -280,8 +281,8 @@ export function WellnessCheckResult({
         </h3>
         <p className="mt-4 max-w-[54ch] text-sm leading-relaxed text-(--color-silver)">
           Membership keeps the records, the reminders and the preventive-care
-          budget in one place, with partner clinics that already have your pet&rsquo;s
-          history when you walk in.
+          budget in one place, with partner clinics that already have your
+          pet&rsquo;s history when you walk in.
         </p>
         <Link
           href="/register"
@@ -325,26 +326,6 @@ export function WellnessCheckResult({
           Print or save as PDF
         </button>
       </div>
-
-      {!contactOffered ? (
-        <div className="mt-6 flex flex-col gap-3 border-t border-(--color-ink-faint) pt-6 sm:flex-row sm:items-center sm:justify-between print:hidden">
-          <p className="text-sm leading-relaxed text-(--color-ink-muted)">
-            Want our team to walk you through this?
-          </p>
-          <button
-            type="button"
-            onClick={onOfferContact}
-            className={[
-              "inline-flex min-h-11 items-center justify-center rounded-lg px-4",
-              "text-sm font-semibold text-(--color-navy) underline underline-offset-4",
-              "transition-colors duration-150 ease-out hover:bg-(--color-navy)/5 motion-reduce:transition-none",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-gold)",
-            ].join(" ")}
-          >
-            Leave your details
-          </button>
-        </div>
-      ) : null}
 
       {saveStatus === "queued" ? (
         <p

@@ -8,7 +8,7 @@ import re
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domain import wellness_scoring
 from app.schemas.validators import validate_ph_phone
@@ -26,10 +26,10 @@ class WellnessCheckCreate(BaseModel):
     """
 
     answers: dict[str, str]
-    pet_name: Optional[str] = Field(default=None, max_length=40)
+    pet_name: str = Field(min_length=1, max_length=40)
     pet_type: str
     annual_spend_bracket: Optional[str] = Field(default=None, max_length=40)
-    owner_name: Optional[str] = Field(default=None, max_length=80)
+    owner_name: str = Field(min_length=1, max_length=80)
     contact_email: Optional[str] = Field(default=None, max_length=254)
     contact_phone: Optional[str] = None
     consent_given: bool = False
@@ -75,10 +75,11 @@ class WellnessCheckCreate(BaseModel):
 
     @field_validator("pet_name", "owner_name")
     @classmethod
-    def blank_names_are_absent(cls, v):
-        if v is None:
-            return None
-        return v.strip() or None
+    def names_must_not_be_only_whitespace(cls, v):
+        cleaned = (v or "").strip()
+        if not cleaned:
+            raise ValueError("This field is required")
+        return cleaned
 
     @field_validator("contact_email")
     @classmethod
@@ -94,6 +95,17 @@ class WellnessCheckCreate(BaseModel):
     @classmethod
     def phone_must_be_a_ph_mobile(cls, v):
         return validate_ph_phone(v) or None
+
+    @model_validator(mode="after")
+    def one_contact_channel_is_required(self):
+        """A reachable visitor is the point of collecting any of this.
+
+        Enforced here as well as in the form so a direct call to this public
+        endpoint cannot quietly add rows that nobody can follow up on.
+        """
+        if not self.contact_email and not self.contact_phone:
+            raise ValueError("A mobile number or an email address is required")
+        return self
 
 
 class WellnessRoadmapStepOut(BaseModel):

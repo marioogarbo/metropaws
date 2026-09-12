@@ -27,6 +27,13 @@ export function WellnessCheckHero() {
             minute, and you get a readiness score out of 100 with a simple
             12-month plan you can print or save.
           </p>
+          {/* The contact step is required, so it is named here rather than
+              sprung after the last question. A disclosed exchange is fair; the
+              same gate undisclosed is what makes a booth visitor feel had. */}
+          <p className="mt-3 text-sm text-(--color-ink-muted) leading-relaxed max-w-[62ch]">
+            You will be asked for your name and a mobile number or email at the
+            end, so our team can follow up on your result.
+          </p>
 
           <details className="group mt-6 max-w-2xl border-t border-(--color-ink-faint) pt-5">
             <summary

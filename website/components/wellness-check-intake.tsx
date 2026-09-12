@@ -1,6 +1,10 @@
 "use client";
 
-import { PET_TYPES, SPEND_BRACKETS, type PetType } from "@/lib/wellness-scoring";
+import {
+  PET_TYPES,
+  SPEND_BRACKETS,
+  type PetType,
+} from "@/lib/wellness-scoring";
 import { cn } from "@/lib/utils";
 
 const PET_TYPE_BLURB: Record<PetType, string> = {
@@ -8,11 +12,16 @@ const PET_TYPE_BLURB: Record<PetType, string> = {
   Cat: "Indoor routines, parasite cover, and check-ups",
 };
 
+export interface IntakeErrors {
+  petName: string | null;
+  petType: string | null;
+}
+
 interface WellnessCheckIntakeProps {
   petName: string;
   petType: PetType | null;
   annualSpend: string;
-  error: string | null;
+  errors: IntakeErrors;
   onChange: (patch: {
     petName?: string;
     petType?: PetType;
@@ -24,16 +33,19 @@ interface WellnessCheckIntakeProps {
 /**
  * Stage zero: who the check is about.
  *
- * Pet type is the only required field and it is two large targets with no
- * typing. The prototype defaulted a <select> to Dog, which would have skewed
- * the species split in the consolidated data toward whatever happened to be
- * first in the list.
+ * Pet type is two large targets with no typing. The prototype defaulted a
+ * <select> to Dog, which would have skewed the species split in the
+ * consolidated data toward whatever happened to be first in the list.
+ *
+ * Name and type are both required (Mario, 2026-09-12). Only the spending
+ * estimate stays optional, because it is the one field a stranger has a real
+ * reason to refuse and it is worth less than the rest.
  */
 export function WellnessCheckIntake({
   petName,
   petType,
   annualSpend,
-  error,
+  errors,
   onChange,
   onStart,
 }: WellnessCheckIntakeProps) {
@@ -71,7 +83,7 @@ export function WellnessCheckIntake({
                 value={type}
                 checked={petType === type}
                 onChange={() => onChange({ petType: type })}
-                aria-describedby={error ? "pet-type-error" : undefined}
+                aria-describedby={errors.petType ? "pet-type-error" : undefined}
                 className="sr-only"
               />
               <span className="text-base font-bold text-(--color-navy) group-has-[:checked]:text-(--color-surface)">
@@ -84,13 +96,13 @@ export function WellnessCheckIntake({
           ))}
         </div>
 
-        {error ? (
+        {errors.petType ? (
           <p
             id="pet-type-error"
             role="alert"
             className="mt-4 text-sm font-medium text-(--color-destructive)"
           >
-            {error}
+            {errors.petType}
           </p>
         ) : null}
 
@@ -99,10 +111,7 @@ export function WellnessCheckIntake({
             htmlFor="petName"
             className="block text-sm font-semibold text-(--color-navy)"
           >
-            Pet name{" "}
-            <span className="font-normal text-(--color-ink-muted)">
-              (optional)
-            </span>
+            Pet name
           </label>
           <input
             id="petName"
@@ -111,18 +120,38 @@ export function WellnessCheckIntake({
             maxLength={24}
             autoComplete="off"
             placeholder="Bantay"
+            aria-invalid={Boolean(errors.petName)}
+            aria-describedby={
+              errors.petName ? "pet-name-error" : "pet-name-hint"
+            }
             onChange={(event) => onChange({ petName: event.target.value })}
             className={[
-              "mt-2 w-full min-h-11 rounded-lg border border-(--color-ink-faint) bg-(--color-cream)",
+              "mt-2 w-full min-h-11 rounded-lg border bg-(--color-cream)",
               "px-3 py-3 text-sm text-(--color-ink) leading-normal",
               "placeholder:text-(--color-ink-faint)",
               "focus:outline-none focus:ring-2 focus:ring-(--color-gold) focus:border-transparent",
               "transition-colors duration-150 ease-out motion-reduce:transition-none",
+              errors.petName
+                ? "border-(--color-destructive)"
+                : "border-(--color-ink-faint)",
             ].join(" ")}
           />
-          <p className="mt-2 text-sm text-(--color-ink-muted) leading-relaxed">
-            We use it to personalise the questions and your result.
-          </p>
+          {errors.petName ? (
+            <p
+              id="pet-name-error"
+              role="alert"
+              className="mt-2 text-sm font-medium text-(--color-destructive)"
+            >
+              {errors.petName}
+            </p>
+          ) : (
+            <p
+              id="pet-name-hint"
+              className="mt-2 text-sm text-(--color-ink-muted) leading-relaxed"
+            >
+              We use it to personalise the questions and your result.
+            </p>
+          )}
         </div>
 
         {/* Folded, and away from the contact step on purpose: next to a contact

@@ -13,6 +13,7 @@ export interface ContactDetails {
 }
 
 export interface ContactErrors {
+  ownerName: string | null;
   contact: string | null;
 }
 
@@ -22,7 +23,6 @@ interface WellnessCheckContactProps {
   errors: ContactErrors;
   onChange: (patch: Partial<ContactDetails>) => void;
   onSubmit: () => void;
-  onSkip: () => void;
 }
 
 const CHANNEL_LABEL: Record<ContactChannel, string> = {
@@ -31,16 +31,17 @@ const CHANNEL_LABEL: Record<ContactChannel, string> = {
 };
 
 /**
- * The offer between the last question and the score.
+ * The last step before the score. Required, by Mario's call 2026-09-12.
  *
- * This is the moment of maximum willingness: the effort is spent and the reward
- * is one tap away. It is never a gate. "Skip, show my score" is a visual peer of
- * the primary button rather than a grey whisper, because a stranger at a booth
- * with a staff member at their shoulder reads a toll gate as a bait and switch.
+ * A required contact field is a toll gate, and a toll gate sprung after the
+ * effort is the thing a stranger at a booth resents. The mitigation is not to
+ * soften this screen, it is to say so on the hero before anyone starts: a
+ * disclosed exchange is fair, an undisclosed one is a trap. The hero copy and
+ * this step have to keep telling the same story.
  *
  * The copy promises a callback and nothing else. MetroPaws cannot send email at
  * the moment and has no SMS path, so "we will text you the plan" would be a
- * promise we could not keep. The takeaway the visitor actually gets is the PDF.
+ * promise we could not keep. The takeaway the visitor gets is the PDF.
  */
 export function WellnessCheckContact({
   displayName,
@@ -48,7 +49,6 @@ export function WellnessCheckContact({
   errors,
   onChange,
   onSubmit,
-  onSkip,
 }: WellnessCheckContactProps) {
   const groupId = useId();
   const contactId = `${groupId}-contact`;
@@ -64,15 +64,15 @@ export function WellnessCheckContact({
       className="rounded-xl border border-(--color-ink-faint) bg-(--color-surface) p-6 md:p-8"
     >
       <p className="text-sm font-semibold uppercase tracking-widest text-(--color-gold-deep)">
-        Your score is ready
+        Last step
       </p>
       <h2 className="mt-3 text-xl md:text-2xl font-bold text-(--color-navy) tracking-tight leading-tight text-balance">
-        Want our team to walk you through {displayName}&rsquo;s plan?
+        Where can we reach you about {displayName}&rsquo;s plan?
       </h2>
       <p className="mt-4 text-sm text-(--color-ink-muted) leading-relaxed max-w-[58ch]">
-        Leave a number or an email and someone from MetroPaws will follow up
-        about the areas worth strengthening and what membership covers. Your
-        score and plan appear either way, and you can print or save them.
+        Someone from MetroPaws will follow up about the areas worth
+        strengthening and what membership covers. Then your score and your
+        12-month plan appear, and you can print or save them.
       </p>
 
       <div className="mt-6">
@@ -80,8 +80,7 @@ export function WellnessCheckContact({
           htmlFor={`${groupId}-owner`}
           className="block text-sm font-semibold text-(--color-navy)"
         >
-          Your name{" "}
-          <span className="font-normal text-(--color-ink-muted)">(optional)</span>
+          Your name
         </label>
         <input
           id={`${groupId}-owner`}
@@ -89,14 +88,30 @@ export function WellnessCheckContact({
           value={details.ownerName}
           maxLength={80}
           autoComplete="name"
+          aria-invalid={Boolean(errors.ownerName)}
+          aria-describedby={
+            errors.ownerName ? `${groupId}-owner-error` : undefined
+          }
           onChange={(event) => onChange({ ownerName: event.target.value })}
           className={[
-            "mt-2 w-full min-h-11 rounded-lg border border-(--color-ink-faint) bg-(--color-cream)",
+            "mt-2 w-full min-h-11 rounded-lg border bg-(--color-cream)",
             "px-3 py-3 text-sm text-(--color-ink) leading-normal",
             "placeholder:text-(--color-ink-faint)",
             "focus:outline-none focus:ring-2 focus:ring-(--color-gold) focus:border-transparent",
+            errors.ownerName
+              ? "border-(--color-destructive)"
+              : "border-(--color-ink-faint)",
           ].join(" ")}
         />
+        {errors.ownerName ? (
+          <p
+            id={`${groupId}-owner-error`}
+            role="alert"
+            className="mt-2 text-sm font-medium text-(--color-destructive)"
+          >
+            {errors.ownerName}
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-5">
@@ -129,7 +144,9 @@ export function WellnessCheckContact({
                   "relative z-10 min-h-11 rounded-full px-5 text-sm font-semibold",
                   "transition-colors duration-150 ease-out motion-reduce:transition-none",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-gold)",
-                  active ? "text-(--color-surface)" : "text-(--color-ink-muted)",
+                  active
+                    ? "text-(--color-surface)"
+                    : "text-(--color-ink-muted)",
                 )}
               >
                 {CHANNEL_LABEL[channel]}
@@ -195,8 +212,9 @@ export function WellnessCheckContact({
         </span>
       </label>
       <p className="mt-3 text-sm leading-relaxed text-(--color-ink-muted)">
-        Anything you enter here is saved alongside your result. The box above is
-        your permission for us to get in touch about it.
+        Your details are saved with your result either way. The box above is
+        optional, and it is your permission for us to talk to you about
+        membership as well as about this check.
       </p>
 
       <button
@@ -210,19 +228,6 @@ export function WellnessCheckContact({
         ].join(" ")}
       >
         Show my score
-      </button>
-
-      <button
-        type="button"
-        onClick={onSkip}
-        className={[
-          "mt-3 inline-flex w-full min-h-11 items-center justify-center rounded-lg px-4",
-          "text-sm font-semibold text-(--color-navy) underline underline-offset-4",
-          "transition-colors duration-150 ease-out hover:bg-(--color-navy)/5 motion-reduce:transition-none",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-gold)",
-        ].join(" ")}
-      >
-        Skip, show my score
       </button>
     </form>
   );

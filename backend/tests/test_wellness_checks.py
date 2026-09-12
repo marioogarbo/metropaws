@@ -19,7 +19,14 @@ WORST_ANSWERS = {area.key: "none" for area in scoring.AREAS}
 
 
 def submission(**overrides) -> dict:
-    return {"answers": BEST_ANSWERS, "pet_type": "Dog", "pet_name": "Luna"} | overrides
+    """A complete submission. Every field here is required (Mario, 2026-09-12)."""
+    return {
+        "answers": BEST_ANSWERS,
+        "pet_type": "Dog",
+        "pet_name": "Luna",
+        "owner_name": "Ramon Cruz",
+        "contact_phone": "09171234567",
+    } | overrides
 
 
 @pytest.fixture
@@ -121,27 +128,53 @@ def test_an_incomplete_answer_set_is_rejected(public):
 
 def test_without_consent_the_contact_is_still_stored(public, db):
     """Mario's call, 2026-09-12: consent governs follow-up, not storage."""
-    public.post(
-        "/wellness-checks",
-        json=submission(contact_phone="09171234567", consent_given=False),
-    )
+    public.post("/wellness-checks", json=submission(consent_given=False))
     assert db.query(models.WellnessCheck).one().contact_phone == "9171234567"
 
 
 def test_a_declined_consent_is_recorded_as_declined(public, db):
-    public.post(
-        "/wellness-checks",
-        json=submission(contact_phone="09171234567", consent_given=False),
-    )
+    public.post("/wellness-checks", json=submission(consent_given=False))
     assert db.query(models.WellnessCheck).one().consent_given is False
 
 
 def test_a_given_consent_is_recorded_as_given(public, db):
-    public.post(
-        "/wellness-checks",
-        json=submission(contact_phone="09171234567", consent_given=True),
-    )
+    public.post("/wellness-checks", json=submission(consent_given=True))
     assert db.query(models.WellnessCheck).one().consent_given is True
+
+
+def test_a_submission_without_a_pet_name_is_rejected(public):
+    payload = submission()
+    del payload["pet_name"]
+    assert public.post("/wellness-checks", json=payload).status_code == 422
+
+
+def test_a_whitespace_only_pet_name_is_rejected(public):
+    assert public.post("/wellness-checks", json=submission(pet_name="   ")).status_code == 422
+
+
+def test_a_submission_without_an_owner_name_is_rejected(public):
+    payload = submission()
+    del payload["owner_name"]
+    assert public.post("/wellness-checks", json=payload).status_code == 422
+
+
+def test_a_submission_with_no_way_to_reach_anyone_is_rejected(public):
+    """The whole point of the required contact step is a reachable lead."""
+    payload = submission()
+    del payload["contact_phone"]
+    assert public.post("/wellness-checks", json=payload).status_code == 422
+
+
+def test_an_email_alone_satisfies_the_contact_requirement(public, db):
+    payload = submission(contact_email="ramon@example.com")
+    del payload["contact_phone"]
+    public.post("/wellness-checks", json=payload)
+    assert db.query(models.WellnessCheck).one().contact_email == "ramon@example.com"
+
+
+def test_a_pet_name_is_stored_trimmed(public, db):
+    public.post("/wellness-checks", json=submission(pet_name="  Luna  "))
+    assert db.query(models.WellnessCheck).one().pet_name == "Luna"
 
 
 def test_replaying_a_submission_id_does_not_create_a_second_row(public, db):

@@ -14,7 +14,10 @@ import {
   type PetType,
   type WellnessResult,
 } from "@/lib/wellness-scoring";
-import { WellnessCheckIntake } from "@/components/wellness-check-intake";
+import {
+  WellnessCheckIntake,
+  type IntakeErrors,
+} from "@/components/wellness-check-intake";
 import { WellnessCheckQuestion } from "@/components/wellness-check-question";
 import {
   WellnessCheckContact,
@@ -44,7 +47,6 @@ interface Draft {
   answers: Answers;
   stage: Stage;
   questionIndex: number;
-  contactOffered: boolean;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -54,7 +56,6 @@ const EMPTY_DRAFT: Draft = {
   answers: {},
   stage: "intake",
   questionIndex: 0,
-  contactOffered: false,
 };
 
 const EMPTY_CONTACT: ContactDetails = {
@@ -65,6 +66,9 @@ const EMPTY_CONTACT: ContactDetails = {
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const NO_INTAKE_ERRORS: IntakeErrors = { petName: null, petType: null };
+const NO_CONTACT_ERRORS: ContactErrors = { ownerName: null, contact: null };
 
 /** Strip to a 10-digit local number starting with 9, matching the backend. */
 function sanitizePhone(raw: string): string {
@@ -135,9 +139,10 @@ export function WellnessCheck() {
 
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [contact, setContact] = useState<ContactDetails>(EMPTY_CONTACT);
-  const [contactErrors, setContactErrors] = useState<ContactErrors>({
-    contact: null,
-  });
+  const [contactErrors, setContactErrors] =
+    useState<ContactErrors>(NO_CONTACT_ERRORS);
+  const [intakeErrors, setIntakeErrors] =
+    useState<IntakeErrors>(NO_INTAKE_ERRORS);
   const [stepError, setStepError] = useState<string | null>(null);
   const [result, setResult] = useState<WellnessResult | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -312,10 +317,14 @@ export function WellnessCheck() {
   }
 
   function handleStart() {
-    if (!draft.petType) {
-      setStepError("Choose whether this is a dog or a cat.");
-      return;
-    }
+    const errors: IntakeErrors = {
+      petType: draft.petType ? null : "Choose whether this is a dog or a cat.",
+      petName: draft.petName.trim()
+        ? null
+        : "Tell us your pet's name so we can personalise the result.",
+    };
+    setIntakeErrors(errors);
+    if (errors.petType || errors.petName) return;
     pushStage("question", 0);
   }
 
@@ -357,30 +366,36 @@ export function WellnessCheck() {
 
   function handleContactSubmit() {
     const trimmed = contact.contact.trim();
-    if (trimmed) {
-      const invalid =
-        contact.channel === "email"
-          ? !EMAIL_PATTERN.test(trimmed)
-          : sanitizePhone(trimmed).length !== 10 ||
-            !sanitizePhone(trimmed).startsWith("9");
-      if (invalid) {
-        setContactErrors({
-          contact:
-            contact.channel === "email"
-              ? "Enter a valid email address, or clear the field to skip."
-              : "Enter an 11-digit mobile number, or clear the field to skip.",
-        });
-        return;
-      }
-    }
-    setContactErrors({ contact: null });
-    setDraft((current) => ({ ...current, contactOffered: true }));
+    const isEmail = contact.channel === "email";
+    const digits = sanitizePhone(trimmed);
+
+    const errors: ContactErrors = {
+      ownerName: contact.ownerName.trim() ? null : "Enter your name.",
+      contact: contactError(trimmed, isEmail, digits),
+    };
+    setContactErrors(errors);
+    if (errors.ownerName || errors.contact) return;
+
     submit(contact);
   }
 
-  function handleSkip() {
-    setContactErrors({ contact: null });
-    submit(EMPTY_CONTACT);
+  function contactError(
+    trimmed: string,
+    isEmail: boolean,
+    digits: string,
+  ): string | null {
+    if (!trimmed) {
+      return isEmail
+        ? "Enter an email address so we can reach you."
+        : "Enter a mobile number so we can reach you.";
+    }
+    if (isEmail && !EMAIL_PATTERN.test(trimmed)) {
+      return "Enter a valid email address.";
+    }
+    if (!isEmail && (digits.length !== 10 || !digits.startsWith("9"))) {
+      return "Enter an 11-digit mobile number, for example 0917 123 4567.";
+    }
+    return null;
   }
 
   function handleCheckAnother() {
@@ -391,7 +406,8 @@ export function WellnessCheck() {
     }
     submissionId.current = null;
     setContact(EMPTY_CONTACT);
-    setContactErrors({ contact: null });
+    setContactErrors(NO_CONTACT_ERRORS);
+    setIntakeErrors(NO_INTAKE_ERRORS);
     setResult(null);
     setSaveStatus("idle");
     setDraft(EMPTY_DRAFT);
@@ -409,9 +425,9 @@ export function WellnessCheck() {
               petName={draft.petName}
               petType={draft.petType}
               annualSpend={draft.annualSpend}
-              error={stepError}
+              errors={intakeErrors}
               onChange={(patch) => {
-                setStepError(null);
+                setIntakeErrors(NO_INTAKE_ERRORS);
                 setDraft((current) => ({ ...current, ...patch }));
               }}
               onStart={handleStart}
@@ -442,11 +458,10 @@ export function WellnessCheck() {
               details={contact}
               errors={contactErrors}
               onChange={(patch) => {
-                setContactErrors({ contact: null });
+                setContactErrors(NO_CONTACT_ERRORS);
                 setContact((current) => ({ ...current, ...patch }));
               }}
               onSubmit={handleContactSubmit}
-              onSkip={handleSkip}
             />
           </div>
         ) : null}
@@ -458,8 +473,6 @@ export function WellnessCheck() {
             petType={petTypeLabel}
             annualSpend={draft.annualSpend}
             saveStatus={saveStatus}
-            contactOffered={draft.contactOffered}
-            onOfferContact={() => pushStage("contact", draft.questionIndex)}
             onCheckAnother={handleCheckAnother}
           />
         ) : null}
