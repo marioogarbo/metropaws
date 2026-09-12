@@ -143,6 +143,9 @@ def test_public_routes_stay_public(client):
 #   /members/clinics, /members/reimbursement-providers    public lists, no payout details
 #   /docs /redoc /openapi.json  FastAPI's own docs
 #   POST /members/me/plan       deprecated, answers 410 to everyone
+#   POST /wellness-checks       public marketing form, same class as
+#                               POST /founding-reservations; rate limited,
+#                               and it reads nothing back out
 #
 # Adding to this list should be a decision, not an accident.
 PUBLIC_SURFACE = {
@@ -171,6 +174,7 @@ PUBLIC_SURFACE = {
     "POST /auth/register",
     "POST /auth/reset-password",
     "POST /founding-reservations",
+    "POST /wellness-checks",
     "POST /members/me/plan",
     "POST /payments/webhook",
 }

@@ -127,6 +127,12 @@ from app.schemas.reservations import (
     FoundingReservationStatusUpdate,
     FoundingReservationOut,
 )
+from app.schemas.wellness import (
+    WellnessCheckCreate,
+    WellnessCheckOut,
+    WellnessResultOut,
+    WellnessRoadmapStepOut,
+)
 from app.schemas.settings import (
     AppSettingOut,
     PaymentsEnabledOut,
@@ -241,5 +247,9 @@ __all__ = [
     "UserRole",
     "WalletOut",
     "WalletPetOut",
+    "WellnessCheckCreate",
+    "WellnessCheckOut",
+    "WellnessResultOut",
+    "WellnessRoadmapStepOut",
     "validate_ph_phone",
 ]

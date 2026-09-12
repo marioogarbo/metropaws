@@ -12,6 +12,7 @@ from app.routers import auth, members, pets, admin, plans, clinic, payments, set
 from app.routers.faqs import public_router as faqs_public, admin_router as faqs_admin
 from app.routers.promos import public_router as promos_public, admin_router as promos_admin
 from app.routers.founding_reservations import public_router as reservations_public, admin_router as reservations_admin
+from app.routers.wellness_checks import public_router as wellness_public, admin_router as wellness_admin
 from app.routers.directory import public_router as directory_public, admin_router as directory_admin
 
 models.Base.metadata.create_all(bind=engine)
@@ -79,6 +80,8 @@ app.include_router(promos_public)
 app.include_router(promos_admin)
 app.include_router(reservations_public)
 app.include_router(reservations_admin)
+app.include_router(wellness_public)
+app.include_router(wellness_admin)
 app.include_router(directory_public)
 app.include_router(directory_admin)
 
