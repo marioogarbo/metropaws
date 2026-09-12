@@ -50,6 +50,8 @@ export function WellnessCheckQuestion({
   // unanswered and refuses to advance. Call whichever one is current when the
   // timer actually fires instead.
   const latestNext = useRef(onNext);
+  const previousIndex = useRef(index);
+  const goingBack = index < previousIndex.current;
 
   // Move focus to the card on each step so a screen reader reads the new
   // question rather than staying on a button that is now about something else.
@@ -60,6 +62,10 @@ export function WellnessCheckQuestion({
   useEffect(() => {
     latestNext.current = onNext;
   });
+
+  useEffect(() => {
+    previousIndex.current = index;
+  }, [index]);
 
   useEffect(() => {
     return () => {
@@ -91,6 +97,7 @@ export function WellnessCheckQuestion({
                 aria-hidden="true"
                 className={cn(
                   "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums",
+                  "transition-colors duration-200 ease-out motion-reduce:transition-none",
                   isCurrent
                     ? "border border-(--color-navy) text-(--color-navy)"
                     : isAnswered
@@ -145,7 +152,9 @@ export function WellnessCheckQuestion({
             className="text-sm font-semibold tabular-nums text-(--color-surface)"
           >
             Question {index + 1}{" "}
-            <span className="font-normal text-white/55">of {WELLNESS_AREAS.length}</span>
+            <span className="font-normal text-white/55">
+              of {WELLNESS_AREAS.length}
+            </span>
           </p>
           <p
             className="max-w-[16ch] truncate text-sm text-(--color-silver)"
@@ -163,6 +172,7 @@ export function WellnessCheckQuestion({
               key={area.key}
               className={cn(
                 "h-1.5 flex-1 rounded-full",
+                "transition-colors duration-200 ease-out motion-reduce:transition-none",
                 answers[area.key]
                   ? "bg-(--color-surface)"
                   : position === index
@@ -181,71 +191,86 @@ export function WellnessCheckQuestion({
             onNext();
           }}
         >
-          {WELLNESS_AREAS.map((area, position) => (
-            <fieldset
-              key={area.key}
-              hidden={position !== index}
-              className="m-0 border-0 p-0"
-            >
-              <legend className="mt-6 text-xl md:text-2xl font-bold text-(--color-surface) tracking-tight leading-tight text-balance">
-                {fillPetName(area.prompt, displayName)}
-              </legend>
+          <div
+            key={index}
+            className={goingBack ? "mp-step-back" : "mp-step-forward"}
+          >
+            {WELLNESS_AREAS.map((area, position) => (
+              <fieldset
+                key={area.key}
+                hidden={position !== index}
+                className="m-0 border-0 p-0"
+              >
+                <legend className="mt-6 text-xl md:text-2xl font-bold text-(--color-surface) tracking-tight leading-tight text-balance">
+                  {fillPetName(area.prompt, displayName)}
+                </legend>
 
-              {area.note ? (
-                <p className="mt-3 text-sm leading-relaxed text-(--color-silver)">
-                  {area.note}
-                </p>
-              ) : null}
+                {area.note ? (
+                  <p className="mt-3 text-sm leading-relaxed text-(--color-silver)">
+                    {area.note}
+                  </p>
+                ) : null}
 
-              <div className="mt-6 flex flex-col gap-2.5">
-                {area.options.map((option) => (
-                  <label
-                    key={option.value}
-                    onPointerDown={() => {
-                      pointerSelection.current = true;
-                    }}
-                    onPointerUp={() => {
-                      // Reset after the change handler has run.
-                      setTimeout(() => {
-                        pointerSelection.current = false;
-                      }, 0);
-                    }}
-                    className={[
-                      "group relative flex min-h-14 cursor-pointer touch-manipulation items-center gap-3",
-                      "rounded-xl border px-4 py-4",
-                      "border-white/15 bg-(--color-navy-mid) text-white/85",
-                      "transition-colors duration-150 ease-out motion-reduce:transition-none",
-                      "hover:border-white/40 active:bg-white/10",
-                      "has-[:checked]:border-(--color-surface) has-[:checked]:bg-(--color-surface) has-[:checked]:text-(--color-navy)",
-                      "has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2",
-                      "has-[:focus-visible]:ring-(--color-gold) has-[:focus-visible]:ring-offset-2",
-                      "has-[:focus-visible]:ring-offset-(--color-navy)",
-                    ].join(" ")}
-                  >
-                    <input
-                      type="radio"
-                      name={area.key}
-                      value={option.value}
-                      checked={answers[area.key] === option.value}
-                      onChange={() => handleSelect(area.key, option.value)}
-                      className="sr-only"
-                    />
-                    {/* A dot, never a check. Some of these answers are
-                        "Overdue or none" and ticking that is a semantic lie. */}
-                    <span
-                      aria-hidden="true"
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-white/40 group-has-[:checked]:border-(--color-navy)"
+                <div className="mt-6 flex flex-col gap-2.5">
+                  {area.options.map((option) => (
+                    <label
+                      key={option.value}
+                      onPointerDown={() => {
+                        pointerSelection.current = true;
+                      }}
+                      onPointerUp={() => {
+                        // Reset after the change handler has run.
+                        setTimeout(() => {
+                          pointerSelection.current = false;
+                        }, 0);
+                      }}
+                      className={[
+                        "group relative flex min-h-14 cursor-pointer touch-manipulation items-center gap-3",
+                        "rounded-xl border px-4 py-4",
+                        "border-white/15 bg-(--color-navy-mid) text-white/85",
+                        "transition-colors duration-150 ease-out motion-reduce:transition-none",
+                        "hover:border-white/40 active:bg-white/10",
+                        "has-[:checked]:border-(--color-surface) has-[:checked]:bg-(--color-surface) has-[:checked]:text-(--color-navy)",
+                        "has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2",
+                        "has-[:focus-visible]:ring-(--color-gold) has-[:focus-visible]:ring-offset-2",
+                        "has-[:focus-visible]:ring-offset-(--color-navy)",
+                      ].join(" ")}
                     >
-                      <span className="hidden h-2 w-2 rounded-full bg-(--color-navy) group-has-[:checked]:block" />
-                    </span>
-                    <span className="text-sm font-medium leading-relaxed">
-                      {option.label}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ))}
+                      <input
+                        type="radio"
+                        name={area.key}
+                        value={option.value}
+                        checked={answers[area.key] === option.value}
+                        onChange={() => handleSelect(area.key, option.value)}
+                        className="sr-only"
+                      />
+                      {/* A dot, never a check. Some of these answers are
+                        "Overdue or none" and ticking that is a semantic lie. */}
+                      <span
+                        aria-hidden="true"
+                        className={[
+                          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2",
+                          "border-white/40 group-has-[:checked]:border-(--color-navy)",
+                          "transition-colors duration-150 ease-out motion-reduce:transition-none",
+                        ].join(" ")}
+                      >
+                        <span
+                          className={[
+                            "h-2 w-2 rounded-full bg-(--color-navy)",
+                            "scale-0 group-has-[:checked]:scale-100",
+                            "transition-transform duration-150 ease-out motion-reduce:transition-none",
+                          ].join(" ")}
+                        />
+                      </span>
+                      <span className="text-sm font-medium leading-relaxed">
+                        {option.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+          </div>
 
           {error ? (
             <p

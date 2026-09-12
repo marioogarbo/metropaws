@@ -27,7 +27,8 @@ import {
 } from "@/components/wellness-check-result";
 
 const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL ?? "https://metropaws-backend.onrender.com";
+  process.env.NEXT_PUBLIC_BACKEND_URL ??
+  "https://metropaws-backend.onrender.com";
 
 const DRAFT_KEY = "mp.wellness.v1";
 const QUEUE_KEY = "mp.wellness.pending";
@@ -228,7 +229,10 @@ export function WellnessCheck() {
   // question instead of leaving the page and taking seven answers with it.
   useEffect(() => {
     function handlePopState(event: PopStateEvent) {
-      const state = event.state as { wellnessStage?: Stage; index?: number } | null;
+      const state = event.state as {
+        wellnessStage?: Stage;
+        index?: number;
+      } | null;
       if (!state?.wellnessStage) return;
       goToStage(state.wellnessStage, state.index);
     }
@@ -254,7 +258,8 @@ export function WellnessCheck() {
 
     const trimmed = details.contact.trim();
     const isEmail = details.channel === "email";
-    submissionId.current ??= globalThis.crypto?.randomUUID?.() ?? String(Date.now());
+    submissionId.current ??=
+      globalThis.crypto?.randomUUID?.() ?? String(Date.now());
 
     const payload: SubmissionPayload = {
       answers: draft.answers,
@@ -273,13 +278,20 @@ export function WellnessCheck() {
     void send(payload, scored.totalScore);
   }
 
-  async function send(payload: SubmissionPayload, shownScore: number, isRetry = false) {
+  async function send(
+    payload: SubmissionPayload,
+    shownScore: number,
+    isRetry = false,
+  ) {
     setSaveStatus("saving");
     try {
       const response = await postCheck(payload);
       if (!response.ok) {
         if (isRetry) return queuePayload(payload);
-        return void setTimeout(() => send(payload, shownScore, true), RETRY_DELAY_MS);
+        return void setTimeout(
+          () => send(payload, shownScore, true),
+          RETRY_DELAY_MS,
+        );
       }
 
       const body = (await response.json()) as { total_score?: number };
@@ -325,7 +337,9 @@ export function WellnessCheck() {
       return;
     }
     if (!isComplete(draft.answers)) {
-      const firstGap = WELLNESS_AREAS.findIndex((area) => !draft.answers[area.key]);
+      const firstGap = WELLNESS_AREAS.findIndex(
+        (area) => !draft.answers[area.key],
+      );
       setStepError("One question is still unanswered.");
       pushStage("question", firstGap);
       return;
@@ -390,21 +404,23 @@ export function WellnessCheck() {
     <section className="bg-(--color-cream) pb-20 md:pb-28 print:pb-0">
       <div className="max-w-6xl mx-auto px-6">
         {draft.stage === "intake" ? (
-          <WellnessCheckIntake
-            petName={draft.petName}
-            petType={draft.petType}
-            annualSpend={draft.annualSpend}
-            error={stepError}
-            onChange={(patch) => {
-              setStepError(null);
-              setDraft((current) => ({ ...current, ...patch }));
-            }}
-            onStart={handleStart}
-          />
+          <div className="mp-settle">
+            <WellnessCheckIntake
+              petName={draft.petName}
+              petType={draft.petType}
+              annualSpend={draft.annualSpend}
+              error={stepError}
+              onChange={(patch) => {
+                setStepError(null);
+                setDraft((current) => ({ ...current, ...patch }));
+              }}
+              onStart={handleStart}
+            />
+          </div>
         ) : null}
 
         {draft.stage === "question" ? (
-          <div key={draft.questionIndex} className="mp-settle">
+          <div className="mp-settle">
             <WellnessCheckQuestion
               index={draft.questionIndex}
               answers={draft.answers}
