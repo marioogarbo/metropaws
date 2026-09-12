@@ -29,7 +29,7 @@ import logging
 
 from sqlalchemy.orm import Session
 
-from app import models
+from app import models, storage
 
 logger = logging.getLogger("metropaws.account_deletion")
 
@@ -59,36 +59,77 @@ def _release_login(user: models.User) -> None:
     user.is_active = False
 
 
-def _anonymize_member(member: models.Member) -> None:
+# Every media column on Pet. There are NINE, not the two that were nulled when
+# this shipped — the eight identity-photo slots of MP-FRM-PET-001 plus the
+# vaccination card. Missing them left a supposedly anonymised pet still linked
+# to `photo_with_owner_url`, which is a photograph of the member's own face.
+# Anything added to models.Pet as a URL column belongs in this tuple.
+_PET_MEDIA_COLUMNS = (
+    "photo_url",
+    "photo_full_body_url",
+    "photo_with_owner_url",
+    "photo_left_profile_url",
+    "photo_right_profile_url",
+    "photo_rear_url",
+    "photo_top_url",
+    "photo_with_id_card_url",
+    "vax_card_url",
+)
+
+
+def _purge_media(owner, columns: tuple[str, ...]) -> int:
+    """Delete the stored files, then null the columns that referenced them.
+
+    In that order, and both halves: nulling alone leaves the image reachable at
+    its public URL forever, which is the opposite of what closing an account is
+    supposed to mean. Deletion is best-effort (see storage.delete_upload) — the
+    column is cleared either way, because a file we could not reach is not a
+    reason to keep pointing at it.
+    """
+    removed = 0
+    for column in columns:
+        url = getattr(owner, column, None)
+        if not url:
+            continue
+        if storage.delete_upload(url):
+            removed += 1
+        setattr(owner, column, None)
+    return removed
+
+
+def _anonymize_member(member: models.Member) -> int:
     """Strip every personal identifier from the member row, keep the row."""
     member.first_name = _ANONYMOUS_FIRST_NAME
     member.last_name = _ANONYMOUS_LAST_NAME
     member.phone = None
     member.address = None
-    member.photo_url = None
+    files_removed = _purge_media(member, ("photo_url",))
     # Payout details are bank/GCash account data — the most sensitive fields on
     # the row, and useless once nothing can be paid out.
     member.payout_method = None
     member.payout_account_name = None
     member.payout_account_number = None
     member.payout_bank_name = None
+    return files_removed
 
 
-def _anonymize_pets(db: Session, member_id: str) -> int:
-    """Blank pet names, notes and uploaded media.
+def _anonymize_pets(db: Session, member_id: str) -> tuple[int, int]:
+    """Blank pet names and notes, and remove every uploaded image.
 
     Pets are not deleted: `reimbursements.pet_id` is NOT NULL, so removing a pet
     would orphan or destroy claim history. Breed, species and birth date stay —
     they identify no person, and they are what makes a retained claim legible
     to an auditor.
+
+    Returns (pets touched, files removed).
     """
     pets = db.query(models.Pet).filter(models.Pet.member_id == member_id).all()
+    files_removed = 0
     for pet in pets:
         pet.name = _ANONYMOUS_PET_NAME
         pet.notes = None
-        pet.photo_url = None
-        pet.vax_card_url = None
-    return len(pets)
+        files_removed += _purge_media(pet, _PET_MEDIA_COLUMNS)
+    return len(pets), files_removed
 
 
 def _purge_personal_only_rows(db: Session, member_id: str, user_id: str) -> dict[str, int]:
@@ -113,17 +154,19 @@ def close_member_account(db: Session, member: models.Member, user: models.User) 
     """
     member_id = member.id
     counts = _purge_personal_only_rows(db, member_id, user.id)
-    counts["pets_anonymized"] = _anonymize_pets(db, member_id)
-    _anonymize_member(member)
+    pets, pet_files = _anonymize_pets(db, member_id)
+    counts["pets_anonymized"] = pets
+    counts["files_removed"] = pet_files + _anonymize_member(member)
     _release_login(user)
 
     # Logged without the email — the point of the operation is that the address
     # stops being associated with this id.
     logger.info(
-        "account closed member_id=%s user_id=%s pets=%s notifications=%s reset_tokens=%s",
+        "account closed member_id=%s user_id=%s pets=%s files=%s notifications=%s reset_tokens=%s",
         member_id,
         user.id,
         counts["pets_anonymized"],
+        counts["files_removed"],
         counts["notifications"],
         counts["password_reset_tokens"],
     )

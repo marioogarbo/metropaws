@@ -93,6 +93,8 @@ Token lifetime: 7 days (`ACCESS_TOKEN_EXPIRE_MINUTES=10080`). There is no refres
 
 ## File Uploads
 
+`delete_upload()` is the removal counterpart, added 2026-09-12 for account closure: it takes a stored URL, refuses anything `save_upload` did not write (no traversal, no foreign hosts), and never raises — a file that is already gone must not abort the operation that called it.
+
 **All** uploads go through `save_upload()` in `app/storage.py` — pet photos, vaccination cards and reimbursement receipts. There is no second upload path; add new ones here rather than validating bytes in a router.
 
 | Upload type | Subdir | Allowed MIME types | Max size |

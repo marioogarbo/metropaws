@@ -101,11 +101,9 @@ Issued 2026-09-07 as PDFs 02 and 03 in `Desktop\Briefs\MetroPaws\` (see
 > Decide one of: retire the old PDF, or keep it as the quote-attached summary and
 > have it point at 02/03 for detail. Do not just send all three.
 
-**The same content also lives in the repo** at `mobile/docs/APPLE_DEVELOPER_ACCOUNT_SETUP.md`
-and `mobile/docs/IOS_RELEASE_GUIDE.md`, which is a drift risk: three copies of
-two documents. Either keep the repo copies as the developer-facing source and
-re-render the PDFs from them, or delete the repo copies and treat
-`Desktop\Briefs\` `_source\` as canonical. Not yet decided.
+**Settled 2026-09-12:** the guides live ONLY as the PDFs and their `_source\`
+Markdown under `Desktop\Briefs\`. The duplicate copies in `mobile/docs/` were
+deleted, so there is one place to edit.
 
 **Not done:** Apple Developer Program enrolment, `pod install`, any compile,
 TestFlight, the payment-classification review notes, a demo account.

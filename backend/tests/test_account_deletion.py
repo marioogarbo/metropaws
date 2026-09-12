@@ -8,8 +8,11 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from app import models
-from app.domain.account_deletion import close_member_account
+from app import models, storage
+from app.domain.account_deletion import (
+    _PET_MEDIA_COLUMNS,
+    close_member_account,
+)
 
 
 @pytest.fixture
@@ -170,3 +173,135 @@ def test_password_reset_tokens_are_deleted(db, make_member):
     close_member_account(db, member, member.user)
     db.flush()
     assert db.query(models.PasswordResetToken).filter_by(user_id=member.user.id).count() == 0
+
+
+# ── Uploaded media ──────────────────────────────────────────────────────────
+# Two bugs lived here. The columns were nulled for only photo_url and
+# vax_card_url, leaving seven identity-photo slots pointing at live images --
+# including photo_with_owner_url, a photograph of the member. And nothing ever
+# removed the FILES, so every image stayed fetchable at its public URL.
+
+
+@pytest.fixture
+def local_storage(tmp_path, monkeypatch):
+    """Storage backed by a scratch directory, so no network is involved."""
+    monkeypatch.setattr(storage, "UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(storage, "BASE_URL", "http://localhost:8000")
+    monkeypatch.setattr(storage, "SUPABASE_URL", "")
+    monkeypatch.setattr(storage, "SUPABASE_SERVICE_KEY", "")
+
+    def _store(subdir: str, name: str) -> str:
+        folder = tmp_path / subdir
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b"image-bytes")
+        return f"http://localhost:8000/uploads/{subdir}/{name}"
+
+    return _store
+
+
+def test_every_pet_media_column_is_cleared(db, make_member, make_pet, local_storage):
+    """Walks the real column list, so a slot added to models.Pet and forgotten
+    in _PET_MEDIA_COLUMNS fails here rather than leaking a photo in production."""
+    member = make_member()
+    pet = make_pet(member)
+    for column in _PET_MEDIA_COLUMNS:
+        setattr(pet, column, local_storage("photos", f"{column}.jpg"))
+    db.flush()
+
+    close_member_account(db, member, member.user)
+    db.flush()
+
+    assert [getattr(pet, c) for c in _PET_MEDIA_COLUMNS] == [None] * len(_PET_MEDIA_COLUMNS)
+
+
+def test_the_pet_image_files_are_deleted(db, make_member, make_pet, local_storage, tmp_path):
+    member = make_member()
+    pet = make_pet(member)
+    pet.photo_url = local_storage("photos", "front-face.jpg")
+    pet.photo_with_owner_url = local_storage("photos", "with-owner.jpg")
+    db.flush()
+
+    close_member_account(db, member, member.user)
+    db.flush()
+
+    assert list((tmp_path / "photos").iterdir()) == []
+
+
+def test_the_member_profile_photo_file_is_deleted(db, make_member, local_storage, tmp_path):
+    member = make_member()
+    member.photo_url = local_storage("photos", "member-face.jpg")
+    db.flush()
+
+    close_member_account(db, member, member.user)
+    db.flush()
+
+    assert not (tmp_path / "photos" / "member-face.jpg").exists()
+
+
+def test_reimbursement_receipts_are_NOT_deleted(
+    db, make_member, make_pet, make_service_type, make_claim, local_storage, tmp_path
+):
+    """Receipts are financial evidence, retained under the "required by law"
+    clause of Privacy Policy §5. Only member and pet media is purged."""
+    member = make_member()
+    pet = make_pet(member)
+    claim = make_claim(
+        pet,
+        make_service_type("Check-up"),
+        models.ReimbursementStatus.paid,
+        claimed_centavos=150_000,
+    )
+    claim.receipt_url = local_storage("receipts", "receipt.pdf")
+    db.flush()
+
+    close_member_account(db, member, member.user)
+    db.flush()
+
+    assert (tmp_path / "receipts" / "receipt.pdf").exists()
+    assert claim.receipt_url is not None
+
+
+def test_a_missing_file_does_not_abort_the_closure(db, make_member, make_pet, local_storage):
+    """The row changes are what must happen; an unreachable file is not a
+    reason to leave an account open."""
+    member = make_member()
+    pet = make_pet(member)
+    pet.photo_url = "http://localhost:8000/uploads/photos/never-existed.jpg"
+    db.flush()
+
+    close_member_account(db, member, member.user)
+    db.flush()
+
+    assert pet.photo_url is None
+
+
+def test_the_summary_counts_the_files_removed(db, make_member, make_pet, local_storage):
+    member = make_member()
+    pet = make_pet(member)
+    pet.photo_url = local_storage("photos", "a.jpg")
+    pet.vax_card_url = local_storage("photos", "b.jpg")
+    member.photo_url = local_storage("photos", "c.jpg")
+    db.flush()
+
+    counts = close_member_account(db, member, member.user)
+
+    assert counts["files_removed"] == 3
+
+
+def test_the_media_column_list_matches_the_model():
+    """The guard that actually prevents a recurrence.
+
+    The original bug was a hand-written list that had drifted from models.Pet.
+    Walking _PET_MEDIA_COLUMNS cannot catch that — a forgotten column is simply
+    absent from the walk. This reads the MODEL and fails when a url column
+    exists that deletion would not clear.
+    """
+    on_model = {
+        c.name for c in models.Pet.__table__.columns
+        if c.name.endswith("_url")
+    }
+
+    assert on_model == set(_PET_MEDIA_COLUMNS), (
+        "models.Pet url columns not covered by _PET_MEDIA_COLUMNS: "
+        f"{sorted(on_model - set(_PET_MEDIA_COLUMNS))}"
+    )

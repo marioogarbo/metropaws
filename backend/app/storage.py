@@ -12,6 +12,9 @@ docs/HOSTING_AND_DATA_SAFETY_RECOMMENDATION.md.
 This is the only upload path in the backend — pet photos, vaccination cards and
 reimbursement receipts all go through ``save_upload``. Keep it that way: the
 MIME allowlist and the UUID filenames are enforced here and nowhere else.
+
+``delete_upload`` is the matching removal path, used by account closure. It is
+best-effort and only touches objects ``save_upload`` itself wrote.
 """
 import os
 import uuid
@@ -111,6 +114,81 @@ def save_upload(upload: UploadFile, subdir: str, allowed_types: set) -> str:
     with open(os.path.join(UPLOAD_DIR, subdir, filename), "wb") as f:
         f.write(data)
     return f"{BASE_URL}/uploads/{subdir}/{filename}"
+
+
+def _key_from_url(url: str) -> str | None:
+    """Recover the storage key from a URL ``save_upload`` returned, or None.
+
+    Only URLs this module could itself have produced are recognised. Anything
+    else — another host, a hand-written path, a stale URL from a previous
+    storage backend — returns None rather than being coerced into a key, so a
+    delete can never be aimed at something we do not own.
+    """
+    if not url:
+        return None
+
+    supabase_prefix = f"{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_BUCKET}/"
+    local_prefix = f"{BASE_URL}/uploads/"
+
+    if SUPABASE_URL and url.startswith(supabase_prefix):
+        key = url[len(supabase_prefix):]
+    elif url.startswith(local_prefix):
+        key = url[len(local_prefix):]
+    else:
+        return None
+
+    key = key.split("?", 1)[0].strip("/")
+    # Keys are "<subdir>/<uuid><ext>" and nothing else. Reject traversal and
+    # absolute paths outright: this value reaches both an HTTP path and, on the
+    # local fallback, os.path.join.
+    if not key or ".." in key.split("/") or key.startswith("/") or ":" in key:
+        return None
+    return key
+
+
+def delete_upload(url: str) -> bool:
+    """Remove a stored object. Best effort — never raises, returns success.
+
+    Deleting a file must not be able to fail an account closure: the row
+    changes are the part that has to happen, and a file that is already gone,
+    or a bucket that is briefly unreachable, is not a reason to abort. Failures
+    are logged instead.
+
+    Only what ``save_upload`` wrote can be removed — see ``_key_from_url``.
+    """
+    key = _key_from_url(url)
+    if key is None:
+        return False
+
+    if storage_is_durable() and url.startswith(f"{SUPABASE_URL}/storage/v1/object/public/"):
+        return _delete_from_supabase(key)
+
+    path = os.path.join(UPLOAD_DIR, *key.split("/"))
+    try:
+        os.remove(path)
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError as e:
+        print(f"[storage] local delete failed for {path}: {e}")
+        return False
+
+
+def _delete_from_supabase(key: str) -> bool:
+    url = f"{SUPABASE_URL}/storage/v1/object/{SUPABASE_BUCKET}/{key}"
+    headers = {
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
+        "apikey": SUPABASE_SERVICE_KEY,
+    }
+    try:
+        resp = httpx.delete(url, headers=headers, timeout=30.0)
+    except httpx.HTTPError as e:
+        print(f"[storage] Supabase delete network error for {key}: {e}")
+        return False
+    if resp.status_code not in (200, 204, 404):
+        print(f"[storage] Supabase delete {resp.status_code} for {key} -> {(resp.text or '').strip()[:300]}")
+        return False
+    return True
 
 
 def _upload_to_supabase(key: str, data: bytes, content_type: str) -> str:

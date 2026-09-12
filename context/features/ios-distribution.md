@@ -56,30 +56,37 @@ the published Privacy Policy §5 already promises members:
 > it for a longer period."
 
 Rules and full reasoning: `backend/app/domain/account_deletion.py`, covered by
-`backend/tests/test_account_deletion.py` (15 tests).
+`backend/tests/test_account_deletion.py` (22 tests) and
+`backend/tests/test_account_deletion_route.py` (8), with the storage half in
+`backend/tests/test_storage_delete.py` (8).
 
-> **RISK: the uploaded FILES are not deleted — only the references to them.**
-> Verified end-to-end against the dev database on 2026-09-12. Deletion nulls
-> `pets.photo_url`, `pets.vax_card_url` and `members.photo_url`, but
-> `app/storage.py` has **no delete function at all** and nothing anywhere
-> removes a stored object, so every image stays in the Supabase Storage bucket
-> at its original public URL indefinitely.
+> **DECISION (2026-09-12): deletion now removes the FILES, not just the rows.**
+> `storage.delete_upload()` deletes the object from the Supabase bucket (or the
+> local-disk fallback) before the column is nulled, called from
+> `domain/account_deletion.py`. It is best-effort and never raises — a file that
+> is already gone, or a bucket briefly unreachable, must not abort an account
+> closure — and it only accepts URLs `save_upload` could itself have produced,
+> so a delete can never be aimed at something we do not own.
 >
-> This matters twice over. Privacy Policy §5 promises to "delete or anonymize
-> your personal information within ninety (90) days", and an orphaned but still
-> publicly-fetchable photo is personal information that was neither. And
-> `delete_account_screen.dart` tells the member in as many words that "Your pet
-> profiles, photos and vaccination cards are removed" — which is currently not
-> true; only the link to them is.
+> Two things this uncovered, both worth remembering:
 >
-> Reimbursement receipts are a deliberate exception and should stay: they are
-> financial evidence, retained under the "required by law" clause.
+> 1. **A pet has NINE url columns, not two.** The original pass cleared only
+>    `photo_url` and `vax_card_url`, leaving the other seven identity-photo
+>    slots of MP-FRM-PET-001 pointing at live images — including
+>    `photo_with_owner_url`, which is a photograph of the MEMBER's face on a
+>    supposedly anonymised record. `_PET_MEDIA_COLUMNS` now lists all nine and
+>    `test_the_media_column_list_matches_the_model` reads `models.Pet` and fails
+>    if a new url column is ever added without being covered.
+> 2. **Supabase serves public URLs through a CDN.** Verified end-to-end against
+>    the dev bucket: after deletion two of three public URLs answered 400 and
+>    one still answered 200 from cache, while the authenticated object API
+>    confirmed all three were gone. When verifying a deletion, query
+>    `/storage/v1/object/<bucket>/<key>` with the service key — the public URL
+>    will lie to you for a while.
 >
-> Fixing it means adding a delete path to `storage.py` (Supabase object delete
-> plus the local-disk fallback) and calling it from
-> `domain/account_deletion.py` before the URLs are nulled. Until that ships,
-> either do it or soften the wording on the deletion screen — the two must
-> agree.
+> Reimbursement receipts are deliberately NOT deleted: they are financial
+> evidence, retained under the "required by law" clause, and
+> `test_reimbursement_receipts_are_NOT_deleted` pins that.
 
 **Deploy order — the app cannot ship before the API:** migrate nothing (no
 schema change), but the backend must be deployed to dev and prod *before* an
