@@ -13,7 +13,7 @@ the commitment already made to members:
      retain it for a longer period."
 
 So personal identifiers go, and the money trail stays. Payments,
-subscriptions, reimbursements, service logs and PawPoints ledger rows are
+subscriptions, reimbursements and service logs are
 financial and audit records — BIR retention applies, and Agreement §21 says
 termination does not clear obligations incurred before it. Every one of those
 tables also carries a non-nullable FK to `members.id` (and `reimbursements`
@@ -144,7 +144,21 @@ def _purge_personal_only_rows(db: Session, member_id: str, user_id: str) -> dict
         .filter(models.PasswordResetToken.user_id == user_id)
         .delete(synchronize_session=False)
     )
-    return {"notifications": notifications, "password_reset_tokens": reset_tokens}
+    # PawPoints are a loyalty balance, not a financial record: nothing is owed
+    # once the membership ends, redemption does not exist, and no table has a
+    # foreign key onto these rows. The published /delete-account page lists
+    # "Paw Points history" among what is deleted, and this is what keeps that
+    # promise true (client decision, 2026-09-12).
+    paw_points = (
+        db.query(models.PawPointsTransaction)
+        .filter(models.PawPointsTransaction.member_id == member_id)
+        .delete(synchronize_session=False)
+    )
+    return {
+        "notifications": notifications,
+        "password_reset_tokens": reset_tokens,
+        "paw_points_transactions": paw_points,
+    }
 
 
 def close_member_account(db: Session, member: models.Member, user: models.User) -> dict:
@@ -162,12 +176,14 @@ def close_member_account(db: Session, member: models.Member, user: models.User) 
     # Logged without the email — the point of the operation is that the address
     # stops being associated with this id.
     logger.info(
-        "account closed member_id=%s user_id=%s pets=%s files=%s notifications=%s reset_tokens=%s",
+        "account closed member_id=%s user_id=%s pets=%s files=%s notifications=%s "
+        "reset_tokens=%s paw_points=%s",
         member_id,
         user.id,
         counts["pets_anonymized"],
         counts["files_removed"],
         counts["notifications"],
         counts["password_reset_tokens"],
+        counts["paw_points_transactions"],
     )
     return counts

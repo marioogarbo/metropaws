@@ -305,3 +305,40 @@ def test_the_media_column_list_matches_the_model():
         "models.Pet url columns not covered by _PET_MEDIA_COLUMNS: "
         f"{sorted(on_model - set(_PET_MEDIA_COLUMNS))}"
     )
+
+
+def test_paw_points_history_is_deleted(db, make_member):
+    """A loyalty balance, not a financial record — and /delete-account promises
+    members it goes (client decision, 2026-09-12)."""
+    member = make_member()
+    db.add(models.PawPointsTransaction(
+        member_id=member.id,
+        points=250,
+        activity_type=models.PawPointsActivityType.membership_activation,
+    ))
+    db.flush()
+
+    close_member_account(db, member, member.user)
+    db.flush()
+
+    remaining = (db.query(models.PawPointsTransaction)
+                   .filter_by(member_id=member.id).count())
+    assert remaining == 0
+
+
+def test_another_members_paw_points_are_untouched(db, make_member):
+    """The delete is filtered by member_id — the obvious way to get this wrong."""
+    closing, bystander = make_member(), make_member()
+    for m in (closing, bystander):
+        db.add(models.PawPointsTransaction(
+            member_id=m.id,
+            points=100,
+            activity_type=models.PawPointsActivityType.membership_activation,
+        ))
+    db.flush()
+
+    close_member_account(db, closing, closing.user)
+    db.flush()
+
+    assert (db.query(models.PawPointsTransaction)
+              .filter_by(member_id=bystander.id).count()) == 1

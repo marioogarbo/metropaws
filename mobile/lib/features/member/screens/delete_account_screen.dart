@@ -144,8 +144,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                   const _Consequence(
                     icon: Icons.health_and_safety_outlined,
                     text:
-                        'Your membership ends and any remaining benefit balance is '
-                        'forfeited. Deleting your account is not a refund request.',
+                        'Your membership ends, and any remaining benefit balance and '
+                        'PawPoints are forfeited. Deleting your account is not a '
+                        'refund request.',
                   ),
                   const _Consequence(
                     icon: Icons.receipt_long_outlined,

@@ -88,6 +88,26 @@ Rules and full reasoning: `backend/app/domain/account_deletion.py`, covered by
 > evidence, retained under the "required by law" clause, and
 > `test_reimbursement_receipts_are_NOT_deleted` pins that.
 
+**What is deleted vs retained is published, so the two must stay in step.**
+`website/app/delete-account/page.tsx` tells members the same list, and it is the
+web deletion route Google Play requires alongside the in-app one (in force since
+April 2024 — the page has existed since July 2026, so that box was already
+ticked). Reconciled 2026-09-12 after it was found to contradict the code:
+
+| | |
+| --- | --- |
+| Deleted | profile and credentials, pet names/notes, **all nine** media columns and the files behind them, notifications, reset tokens, **PawPoints history** |
+| Retained | payments, subscriptions, reimbursement claims **and their receipts**, service logs — stripped of personal detail |
+
+Three fixes went in: the page listed receipts and claim details as *deleted*
+when they are financial records that cannot be (non-nullable FKs, BIR
+retention); PawPoints history was listed as deleted but the code kept it, so
+**the code changed** to match the published promise (client decision — points
+are a loyalty balance, nothing is owed once membership ends, and redemption does
+not exist); and the page promised completion in 30 days against the Privacy
+Policy's 90, now aligned to 90. The page also now documents the in-app route,
+which did not exist when it was written.
+
 **Deploy order — the app cannot ship before the API:** migrate nothing (no
 schema change), but the backend must be deployed to dev and prod *before* an
 iOS build carrying the Delete account row reaches a reviewer, or the row 405s.
