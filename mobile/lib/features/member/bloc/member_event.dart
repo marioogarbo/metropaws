@@ -9,6 +9,14 @@ class ProfilePhotoUpdateRequested extends MemberEvent {
   ProfilePhotoUpdateRequested({required this.photoBytes, required this.photoExt});
 }
 
+/// Member-initiated account closure (App Store Guideline 5.1.1(v)).
+/// The password is re-checked server-side, so it rides along here.
+class AccountDeletionRequested extends MemberEvent {
+  final String password;
+
+  AccountDeletionRequested(this.password);
+}
+
 class PetUpdateRequested extends MemberEvent {
   final String petId;
   final String name;

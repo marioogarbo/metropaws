@@ -17,6 +17,7 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
   MemberBloc() : super(MemberInitial()) {
     on<MemberLoadRequested>(_onLoad);
     on<ProfilePhotoUpdateRequested>(_onProfilePhotoUpdate);
+    on<AccountDeletionRequested>(_onAccountDeletion);
     on<PetUpdateRequested>(_onPetUpdate);
     on<PetDeleteRequested>(_onPetDelete);
     on<BookingsLoadRequested>(_onBookingsLoad);
@@ -85,6 +86,25 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
       emit(ProfilePhotoSaveFailure(e.message));
     } catch (_) {
       emit(ProfilePhotoSaveFailure('Could not update your photo. Please try again.'));
+    }
+  }
+
+  Future<void> _onAccountDeletion(
+    AccountDeletionRequested event,
+    Emitter<MemberState> emit,
+  ) async {
+    emit(AccountDeleting());
+    try {
+      await ApiService.deleteMyAccount(event.password);
+      emit(AccountDeleteSuccess());
+    } on ApiException catch (e) {
+      emit(AccountDeleteFailure(e.message));
+    } catch (_) {
+      emit(
+        AccountDeleteFailure(
+          'Could not delete your account. Please check your connection and try again.',
+        ),
+      );
     }
   }
 

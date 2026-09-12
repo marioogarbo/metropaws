@@ -29,6 +29,7 @@ import 'add_pet_screen.dart';
 import 'pet_form_screen.dart';
 import 'payout_details_screen.dart';
 import 'benefits_screen.dart';
+import 'delete_account_screen.dart';
 import 'events_screen.dart';
 import 'notifications_screen.dart';
 import 'paw_points_screen.dart';
@@ -36,10 +37,38 @@ import 'pet_profile_screen.dart';
 import 'plan_selection_screen.dart';
 import 'reimbursement_screen.dart';
 
-/// Height the floating nav overlays: bar (62) + lifted action (16) + the
-/// margin under it. Scrollables add this so nothing ends up unreachable
-/// beneath the capsule.
-const double kNavClearance = 96;
+// ── Floating nav geometry ───────────────────────────────────────────────────
+// The ONE source for the capsule's size, shared by _MpNavBar (which draws it)
+// and navClearanceOf (which tells every scrollable how far to stay clear).
+// These were locals inside _MpNavBar's build with a hand-tallied const 96
+// beside them, and the tally was wrong in a way that only showed on hardware.
+const double _kNavBarHeight = 62;
+const double _kNavBarLift = 18;
+const double _kNavBarBottomGap = 10;
+// Used in place of the system inset on a device that reports none, so the
+// capsule never sits flush against the screen edge.
+const double _kNavBarFallbackInset = 12;
+
+/// How far the floating nav capsule reaches up from the bottom of the screen.
+/// Every scrollable under `extendBody: true` ends with this much padding so its
+/// last item can be scrolled clear of the bar.
+///
+/// MUST be derived from the context, not a constant: the bar's own padding ends
+/// in the system inset, and that inset is not a fixed number. It is ~0 on an
+/// older Android, ~24 with Android gesture navigation, ~48 with the 3-button
+/// bar, and **34 on every iPhone with a home indicator**. The constant this
+/// replaced was 96 — the bar (62) plus its lift (18) plus a guessed 16 — which
+/// counted no inset at all, so the last row of the pet list, the claims list and
+/// the events list sat *under* the capsule by ~18pt on Android gesture nav and
+/// ~28pt on an iPhone. The scrim gradient made that read as intentional on
+/// Android rather than as the bug it was.
+double navClearanceOf(BuildContext context) {
+  final inset = MediaQuery.paddingOf(context).bottom;
+  return _kNavBarHeight +
+      _kNavBarLift +
+      (inset > 0 ? inset : _kNavBarFallbackInset) +
+      _kNavBarBottomGap;
+}
 
 String _capFirst(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
@@ -194,7 +223,7 @@ class _MemberShellState extends State<_MemberShell> {
         // The capsule floats OVER the content rather than sitting in a
         // reserved strip beneath it — the page runs under it and stays
         // partly visible, which is what makes it read as a floating object.
-        // Every scrollable below therefore ends with kNavClearance of
+        // Every scrollable below therefore ends with navClearanceOf(context) of
         // padding so its last item can still be scrolled clear of the bar.
         extendBody: true,
         body: Stack(
@@ -844,7 +873,7 @@ class _DashboardState extends State<_Dashboard>
     }
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: kNavClearance),
+      padding: EdgeInsets.only(bottom: navClearanceOf(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -4391,7 +4420,7 @@ class _AccountView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20 + kNavClearance),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + navClearanceOf(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -4525,6 +4554,36 @@ class _AccountView extends StatelessWidget {
                   if (confirmed == true && context.mounted) {
                     context.read<AuthBloc>().add(AuthLogoutRequested());
                   }
+                },
+                destructive: true,
+              ),
+              // App Store Guideline 5.1.1(v) / Google Play's data-deletion
+              // policy: an account the member can create, the member must be
+              // able to delete from inside the app. It sits under Sign out
+              // because it must be findable, not buried — but the screen it
+              // opens is where the consequences and the password check live,
+              // so a mis-tap costs one back gesture.
+              _AccountRow(
+                icon: Icons.person_remove_outlined,
+                label: 'Delete account',
+                value: '',
+                onTap: () async {
+                  final bloc = context.read<MemberBloc>();
+                  final auth = context.read<AuthBloc>();
+                  final deleted = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BlocProvider.value(
+                        value: bloc,
+                        child: const DeleteAccountScreen(),
+                      ),
+                    ),
+                  );
+                  // AuthBloc owns the session, so the hand-off happens here
+                  // rather than inside the deletion screen. The token is
+                  // already dead server-side; this clears it locally and
+                  // returns the app to the login screen.
+                  if (deleted == true) auth.add(AuthLogoutRequested());
                 },
                 destructive: true,
               ),
@@ -4939,7 +4998,7 @@ class _DashboardSkeletonState extends State<_DashboardSkeleton>
     }
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: kNavClearance),
+      padding: EdgeInsets.only(bottom: navClearanceOf(context)),
       physics: const NeverScrollableScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -5045,7 +5104,7 @@ class _AccountSkeletonState extends State<_AccountSkeleton>
 
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20 + kNavClearance),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + navClearanceOf(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -5272,8 +5331,13 @@ class _MpNavBar extends StatelessWidget {
     // rather than a transform: a child pushed outside its parent's box stops
     // receiving taps in the overflowing region, so the button would look
     // raised and then ignore the top half of every press.
-    const barHeight = 62.0;
-    const lift = 18.0;
+    //
+    // Height and lift come from the file-level constants that navClearanceOf
+    // also reads, so the space the bar occupies and the space scrollables leave
+    // for it are the same number by construction. They were separate literals,
+    // and they disagreed.
+    const barHeight = _kNavBarHeight;
+    const lift = _kNavBarLift;
     const circle = 52.0;
 
     // The raised gold action — visually distinct from the tabs so it reads as
@@ -5315,7 +5379,7 @@ class _MpNavBar extends StatelessWidget {
         sideInset,
         0,
         sideInset,
-        (bottomPad > 0 ? bottomPad : 12) + 10,
+        (bottomPad > 0 ? bottomPad : _kNavBarFallbackInset) + _kNavBarBottomGap,
       ),
       child: SizedBox(
         height: barHeight + lift,

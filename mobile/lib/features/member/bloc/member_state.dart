@@ -169,6 +169,17 @@ class ProfilePhotoSaveFailure extends MemberState {
   ProfilePhotoSaveFailure(this.message);
 }
 
+class AccountDeleting extends MemberState {}
+
+/// The account is closed and the token is now worthless. The listener's job is
+/// to hand off to AuthBloc — this BLoC cannot log anyone out itself.
+class AccountDeleteSuccess extends MemberState {}
+
+class AccountDeleteFailure extends MemberState {
+  final String message;
+  AccountDeleteFailure(this.message);
+}
+
 /// Startup feature flags. Only emitted when the fetch succeeds — on failure
 /// the shell keeps its default (booking hidden), which is the safe state.
 class MobileConfigLoaded extends MemberState {

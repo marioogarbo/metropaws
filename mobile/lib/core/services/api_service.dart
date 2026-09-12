@@ -366,6 +366,26 @@ class ApiService {
     }
   }
 
+  /// Close the signed-in member's own account.
+  ///
+  /// The password is re-checked server-side, so a wrong one comes back as a 403
+  /// whose detail surfaces to the member. The server anonymizes rather than
+  /// hard-deleting (published Privacy Policy §5) and keeps the financial
+  /// record; nothing here needs to know that beyond "the account is gone".
+  static Future<void> deleteMyAccount(String password) async {
+    final res = await _client.delete(
+      _uri(ApiConstants.myProfile),
+      headers: await _headers(),
+      body: jsonEncode({'password': password}),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>?;
+      final detail =
+          body?['detail']?.toString() ?? 'Could not delete your account';
+      throw ApiException(res.statusCode, detail);
+    }
+  }
+
   static Future<Pet> uploadPetPhoto(
     String petId,
     Uint8List bytes,

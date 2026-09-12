@@ -112,6 +112,10 @@ class ApiConstants {
   // Verified direct-pay providers (for the "pay the provider directly" option).
   static const reimbursementProviders = '/members/reimbursement-providers';
 
+  /// Member support inbox. Matches the address the website and the outbound
+  /// email templates already print — kept here so the app has one copy.
+  static const supportEmail = 'csr@metropaws.ph';
+
   // Legal & member documents — derived from webUrl so they follow the ENV.
   static const tosUrl = '$webUrl/terms-of-service';
   static const privacyUrl = '$webUrl/privacy-policy';
