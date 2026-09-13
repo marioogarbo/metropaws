@@ -11,6 +11,7 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
+from app.domain import wellness_scoring
 from app import models, auth as auth_utils
 
 router = APIRouter(prefix="/admin/exports", tags=["admin"])
@@ -19,6 +20,7 @@ XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 PESO_FORMAT = "#,##0.00"
 DATETIME_FORMAT = "yyyy-mm-dd hh:mm"
 DATE_FORMAT = "yyyy-mm-dd"
+INTEGER_FORMAT = "0"
 MIN_COLUMN_WIDTH = 10
 MAX_COLUMN_WIDTH = 45
 
@@ -226,4 +228,86 @@ def export_founding_reservations(
     return _xlsx_response(
         "metropaws_founding_reservations",
         _build_workbook("Founding Reservations", columns, rows),
+    )
+
+
+@router.get("/wellness-checks.xlsx")
+def export_wellness_checks(
+    source: Optional[str] = Query(None),
+    band: Optional[str] = Query(None),
+    current_user: models.User = Depends(auth_utils.require_admin),
+    db: Session = Depends(get_db),
+):
+    """Every wellness check, for consolidation in Excel.
+
+    Two blocks of per-area columns rather than one: the label block is what the
+    visitor actually chose, so the sheet can be read, and the points block is
+    numeric, so it can be averaged and pivoted. Both are generated from the
+    same AREAS tuple, so the headers and the cells cannot drift apart.
+
+    Deliberately unlimited. This is the consolidation path, and a partial
+    spreadsheet that looks complete is the worst thing it could return.
+    """
+    print(
+        f"[audit] admin={current_user.id} exported wellness checks to xlsx "
+        f"(source={source}, band={band})"
+    )
+    query = db.query(models.WellnessCheck)
+    if source:
+        query = query.filter(models.WellnessCheck.source == source)
+    if band:
+        query = query.filter(models.WellnessCheck.band == band)
+    checks = query.order_by(models.WellnessCheck.created_at.desc()).all()
+
+    areas = wellness_scoring.AREAS
+    columns = [
+        ExportColumn("Submitted (PHT)", DATETIME_FORMAT),
+        ExportColumn("Source"),
+        ExportColumn("Score", INTEGER_FORMAT),
+        ExportColumn("Band"),
+        ExportColumn("Pet Name"),
+        ExportColumn("Pet Type"),
+        ExportColumn("Annual Wellness Spend"),
+        ExportColumn("Consent Given"),
+        ExportColumn("Owner Name"),
+        ExportColumn("Mobile"),
+        ExportColumn("Email"),
+        ExportColumn("Areas to Strengthen"),
+        *[ExportColumn(area.short_label) for area in areas],
+        *[
+            ExportColumn(f"{area.short_label} pts ({area.max_points})", INTEGER_FORMAT)
+            for area in areas
+        ],
+    ]
+
+    rows = []
+    for check in checks:
+        answers = check.answers or {}
+        scores = check.area_scores or {}
+        _, strengthen = wellness_scoring.split_areas(scores)
+        rows.append(
+            [
+                _to_philippine_time(check.created_at),
+                check.source,
+                check.total_score,
+                check.band,
+                check.pet_name,
+                check.pet_type,
+                check.annual_spend_bracket,
+                "Yes" if check.consent_given else "No",
+                check.owner_name,
+                check.contact_phone,
+                check.contact_email,
+                ", ".join(strengthen),
+                *[
+                    area.option_labels.get(answers.get(area.key), "")
+                    for area in areas
+                ],
+                *[scores.get(area.key) for area in areas],
+            ]
+        )
+
+    return _xlsx_response(
+        "metropaws_wellness_checks",
+        _build_workbook("Wellness Checks", columns, rows),
     )

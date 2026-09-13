@@ -6,9 +6,8 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from app.email_utils import send_reset_email
 from app.routers.settings import get_founding_50_enabled, get_founding_50_limit, get_founding_50_claimed
-from collections import defaultdict
+from app.domain import rate_limit
 from app import config
-import time
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -17,20 +16,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 # the checkbox covers — change, so we can tell which version a member accepted.
 CURRENT_AGREEMENT_VERSION = "2026-07.2"
 
-# Simple in-memory rate limiter: max 5 requests per IP per 60 seconds
-_rate_store: dict[str, list[float]] = defaultdict(list)
-_RATE_LIMIT = 5
-_RATE_WINDOW = 60  # seconds
-
-def _check_rate_limit(request: Request):
-    ip = request.client.host if request.client else "unknown"
-    now = time.time()
-    timestamps = _rate_store[ip]
-    # Drop entries outside the window
-    _rate_store[ip] = [t for t in timestamps if now - t < _RATE_WINDOW]
-    if len(_rate_store[ip]) >= _RATE_LIMIT:
-        raise HTTPException(status_code=429, detail="Too many attempts. Please wait before trying again.")
-    _rate_store[ip].append(now)
+# Max 5 requests per IP per 60 seconds. The limiter itself now lives in
+# app.domain.rate_limit so the public wellness check can share it at its own,
+# much looser limit.
+_check_rate_limit = rate_limit.rate_limiter(limit=5, window_seconds=60)
 
 
 @router.post("/register", response_model=schemas.TokenResponse, status_code=201)

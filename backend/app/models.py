@@ -733,3 +733,48 @@ class PlanChangeEvent(Base):
     actor        = relationship("User", foreign_keys=[actor_user_id])
     service_type = relationship("ServiceType")
 
+
+
+class WellnessCheck(Base):
+    """One completed Pet Wellness Readiness Check from the public website.
+
+    Not tied to a member: most of these come from strangers at an expo booth or
+    from ordinary website traffic, and the row is a marketing capture rather
+    than an approval queue (hence no status or admin_notes).
+
+    The score, the per-area points and the band are all STORED rather than
+    recomputed from `answers` on read. The rubric in app/domain/wellness_scoring
+    will be retuned once there is real data to look at, and if the export
+    derived its numbers every historical row would silently restate itself
+    under the new rubric -- the figure the visitor was actually shown would
+    then exist nowhere."""
+    __tablename__ = "wellness_checks"
+
+    id                   = Column(String, primary_key=True, default=gen_uuid)
+    # Answer slugs as submitted, e.g. {"vaccination": "full", ...}. Plain JSON
+    # rather than JSONB: the test suite runs on SQLite, which has no JSONB.
+    answers              = Column(JSON, nullable=False)
+    area_scores          = Column(JSON, nullable=False)
+    total_score          = Column(Integer, nullable=False, index=True)
+    band                 = Column(String, nullable=False, index=True)
+    pet_name             = Column(String, nullable=True)
+    pet_type             = Column(String, nullable=False)
+    annual_spend_bracket = Column(String, nullable=True)
+    owner_name           = Column(String, nullable=True)
+    # Split rather than the prototype's single free-text "contact" field: a
+    # mixed column cannot be sorted, deduplicated or filtered in Excel, and
+    # consolidating these in Excel is the whole point of collecting them.
+    contact_email        = Column(String, nullable=True, index=True)
+    contact_phone        = Column(String, nullable=True, index=True)
+    # Consent governs follow-up CONTACT, not storage. Details are kept either
+    # way (Mario, 2026-09-12), so this column is what tells the team who they
+    # may actually call. It is a column in the admin export for that reason.
+    consent_given        = Column(Boolean, nullable=False, default=False)
+    consent_text_version = Column(String, nullable=True)
+    # Indexed because every admin filter and export Romy runs is by source.
+    # String, not Enum: a Postgres enum needs a migration to add a booth code.
+    source               = Column(String, nullable=False, default="website_wellness_check", index=True)
+    # Idempotency key. Expo wifi means a POST can time out after the server has
+    # already committed; without this, the client's retry writes a second row.
+    client_submission_id = Column(String, nullable=True, unique=True, index=True)
+    created_at           = Column(DateTime(timezone=True), server_default=func.now())
