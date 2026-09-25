@@ -147,20 +147,39 @@ rejection. `NSPrivacyAccessedAPITypes` declares UserDefaults defensively and
 must be reconciled against Apple's post-upload ITMS email, which is the only
 authoritative list.
 
-**You cannot build iOS on this machine.** Development is on Windows; compiling,
+**You cannot build iOS on Windows.** The main dev machine is Windows; compiling,
 the simulator, `pod install`, archiving and uploading all require macOS with
 Xcode. `flutter create --platforms=ios` and every file edit below work fine
 here — the build does not. First run on a Mac:
 
 ```bash
-cd ios && pod install        # Podfile.lock is NOT committed yet; this creates it
+cd ios && pod install        # Podfile.lock is committed (2026-09-25)
 cd .. && flutter build ios --dart-define=ENV=prod
+```
+
+**First Mac build (2026-09-25, Xcode 27 / iOS 27 simulator): it builds and runs.**
+
+- **`mobile_scanner` MUST stay on v7+.** v6 pulls in Google ML Kit, which ships
+  no arm64 simulator slice, so the whole app is built x86_64-only and iOS 26+
+  simulators on Apple Silicon refuse to install it ("MetroPaws Needs to Be
+  Updated"). v7 uses Apple Vision on iOS instead — no ML Kit, smaller binary,
+  and it is pulled in via Swift Package Manager, not CocoaPods. The API this app
+  uses (`MobileScannerController()`, `onDetect`, `toggleTorch`) is unchanged.
+- **The simulator window app is `DeviceHub.app`** in Xcode 27
+  (`/Applications/Xcode.app/Contents/Applications/`) — there is no
+  `Simulator.app` any more.
+- Simulator test loop against the dev backend (debug defaults to localhost):
+
+```bash
+flutter build ios --simulator --debug --dart-define=ENV=dev
+xcrun simctl install booted build/ios/iphonesimulator/Runner.app
+xcrun simctl launch booted com.metropaws.mobile
 ```
 
 | Setting | Value | Where |
 |---|---|---|
 | Bundle identifier | `com.metropaws.mobile` (matches the Android `applicationId`) | `project.pbxproj` |
-| Deployment target | iOS 13.0 (Flutter template default) | `project.pbxproj` |
+| Deployment target | iOS 15.5 (raised from 13.0 by the first `pod install`, 2026-09-25) | `project.pbxproj` |
 | Device family | **iPhone only** (`TARGETED_DEVICE_FAMILY = "1"`) | `project.pbxproj` |
 | Orientation | Portrait only | `Info.plist` |
 | Version | `CFBundleShortVersionString` / `CFBundleVersion` come from `pubspec.yaml` | automatic |

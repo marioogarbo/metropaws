@@ -1,8 +1,26 @@
-# iOS distribution — scaffolded, unbuildable here, not yet submittable
+# iOS distribution — builds and runs on the simulator, not yet submittable
 
-**Status (2026-09-07, branch `ios-integration`):** the iOS platform exists in the
-repo for the first time. Nothing has been compiled and no Apple account exists
-yet. There is no listing and no TestFlight build.
+**Status (2026-09-25):** first Mac build. The app compiles and runs on the iOS 27
+simulator (iPhone 17) against the local dev backend; login, home, and the pet
+profile were checked by eye — see
+[`2026-09-25-first-ios-simulator-build.md`](../sessions/2026-09-25-first-ios-simulator-build.md).
+Still **no Apple Developer account**, no signing identity, no listing and no
+TestFlight build, so nothing can reach a real iPhone yet.
+
+**Remaining before submission** (details in the sections below):
+
+| # | Item | Owner |
+| --- | --- | --- |
+| 1 | Apple Developer organization account (guide 02) | client |
+| 2 | Signing team + certificate in Xcode (needs 1) | developer, on the Mac |
+| 3 | Add `PrivacyInfo.xcprivacy` to Copy Bundle Resources (guide 03, stage A2) | developer, on the Mac |
+| 4 | Confirm `DELETE /members/me` is live on the prod backend | developer |
+| 5 | Demo account with an ACTIVE plan in App Review Information | client + developer |
+| 6 | PayMongo wallet enabled; review notes framed as real-world service | client |
+| 7 | Decide the PawPoints Rewards dead end (Guideline 2.1) | client |
+| 8 | Simulator pass on Events, Claim, Benefit, Account; QR scanner on a real iPhone (TestFlight) | developer |
+
+(Originally scaffolded 2026-09-07 on Windows, where nothing could be compiled.)
 
 **Owns:** `mobile/ios/`, and the `IOS_STATUS_LABEL` badge in
 `website/components/app-store-buttons.tsx` (still deliberately inert).
