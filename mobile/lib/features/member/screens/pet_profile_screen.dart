@@ -229,7 +229,10 @@ class _HeroSection extends StatelessWidget {
                   ),
                   child: Text(
                     [
-                      if (pet.species != null) pet.species!,
+                      // Stored lowercase ('dog'); the dashboard card shows
+                      // 'Dog', so the hero must match it.
+                      if (pet.species != null && pet.species!.isNotEmpty)
+                        '${pet.species![0].toUpperCase()}${pet.species!.substring(1)}',
                       if (pet.breed != null) pet.breed!,
                     ].join(' · '),
                     // labelLarge (14sp/w600) — was an arbitrary 13sp that
@@ -408,9 +411,11 @@ class _DetailsCard extends StatelessWidget {
               color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
-          const Spacer(),
+          // Expanded, not Spacer + Flexible: those split the free width in
+          // half, parking every value at the row's midpoint instead of the
+          // right edge.
           const SizedBox(width: 16),
-          Flexible(
+          Expanded(
             child: Text(
               rows[i].value,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
