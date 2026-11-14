@@ -1,0 +1,38 @@
+{
+  "description": "Protection Choice calculator cases for ONE pet's Emergency pool in its current plan term. backend/app/domain/protection_choice.py is the only implementation; its pytest suite must pass every case (copy this file to backend/tests/data/protection_choice_cases.json — this spec copy is the master). All amounts are integer centavos (PHP 1.00 = 100).",
+  "rules": [
+    "used is capped to 0..allocation (used_was_capped=true when it was)",
+    "available = allocation - used",
+    "applied = min(available, premium)",
+    "topup = premium - applied",
+    "remaining = available - applied",
+    "applied + remaining == available",
+    "applied + topup == premium"
+  ],
+  "emergencyWalletCentavosByPlan": { "Standard": 30000, "Deluxe": 90000, "Premium": 150000 },
+  "valid": [
+    { "id": "AC-2",       "plan": "Standard", "premium": 45000,  "used": 0,     "expect": { "available": 30000,  "applied": 30000,  "topup": 15000, "remaining": 0,      "usedWasCapped": false } },
+    { "id": "AC-3",       "plan": "Deluxe",   "premium": 45000,  "used": 0,     "expect": { "available": 90000,  "applied": 45000,  "topup": 0,     "remaining": 45000,  "usedWasCapped": false } },
+    { "id": "PR-450",     "plan": "Premium",  "premium": 45000,  "used": 0,     "expect": { "available": 150000, "applied": 45000,  "topup": 0,     "remaining": 105000, "usedWasCapped": false } },
+    { "id": "AC-4",       "plan": "Premium",  "premium": 120000, "used": 0,     "expect": { "available": 150000, "applied": 120000, "topup": 0,     "remaining": 30000,  "usedWasCapped": false } },
+    { "id": "DX-1200",    "plan": "Deluxe",   "premium": 120000, "used": 0,     "expect": { "available": 90000,  "applied": 90000,  "topup": 30000, "remaining": 0,      "usedWasCapped": false } },
+    { "id": "DX-used-1",  "plan": "Deluxe",   "premium": 45000,  "used": 40000, "expect": { "available": 50000,  "applied": 45000,  "topup": 0,     "remaining": 5000,   "usedWasCapped": false } },
+    { "id": "AC-5",       "plan": "Deluxe",   "premium": 70000,  "used": 40000, "expect": { "available": 50000,  "applied": 50000,  "topup": 20000, "remaining": 0,      "usedWasCapped": false } },
+    { "id": "zero-premium","plan": "Standard","premium": 0,      "used": 0,     "expect": { "available": 30000,  "applied": 0,      "topup": 0,     "remaining": 30000,  "usedWasCapped": false } },
+    { "id": "all-used",   "plan": "Standard", "premium": 45000,  "used": 30000, "expect": { "available": 0,      "applied": 0,      "topup": 45000, "remaining": 0,      "usedWasCapped": false } },
+    { "id": "centavos-1", "plan": "Deluxe",   "premium": 45050,  "used": 0,     "expect": { "available": 90000,  "applied": 45050,  "topup": 0,     "remaining": 44950,  "usedWasCapped": false } },
+    { "id": "float-trap", "plan": "Standard", "premium": 10010,  "used": 20,    "expect": { "available": 29980,  "applied": 10010,  "topup": 0,     "remaining": 19970,  "usedWasCapped": false } },
+    { "id": "used-over-allocation", "plan": "Standard", "premium": 45000, "used": 30100, "expect": { "available": 0, "applied": 0, "topup": 45000, "remaining": 0, "usedWasCapped": true } }
+  ],
+  "rejected": [
+    { "id": "negative-premium", "plan": "Deluxe",   "premium": -100,  "used": 0,  "httpStatus": 422 },
+    { "id": "negative-used",    "plan": "Deluxe",   "premium": 45000, "used": -1, "httpStatus": 422 },
+    { "id": "premium-too-big",  "plan": "Deluxe",   "premium": 2000001, "used": 0, "httpStatus": 422 },
+    { "id": "unknown-plan",     "plan": "Gold",     "premium": 45000, "used": 0,  "httpStatus": 404 }
+  ],
+  "memberPetStates": [
+    { "id": "not-vested",   "note": "Monthly payer before vesting_emergency_payments cleared payments", "expect": { "available": 0, "label": "server membership_status_label, shown verbatim" } },
+    { "id": "plan-expired", "note": "now > plan_activated_at + 365 days",                                 "expect": { "available": 0, "plan_status": "expired" } },
+    { "id": "pending-claim","note": "Emergency claim of 20000 pending, 0 approved, Deluxe",                "expect": { "used_for_preview": 20000, "available": 70000 } }
+  ]
+}
