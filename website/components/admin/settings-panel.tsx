@@ -257,8 +257,8 @@ export function SettingsPanel({ initialSettings }: SettingsPanelProps) {
     <div className="flex flex-col gap-8">
       <Section title="Enrollment Controls">
         <SettingRow
-          label="Require Payment to Activate Membership"
-          description="When ON, members must complete a payment before their plan activates. When OFF, selecting a plan grants immediate full access (useful for soft launches and Founding 50 onboarding)."
+          label="Online Payment in the App"
+          description="When ON, members pay online in the app before their plan activates. When OFF, online payment is paused: members are told to contact MetroPaws, and an admin activates each plan from the member's page after collecting payment. Members can never activate a plan themselves."
         >
           <div className="flex items-center gap-2">
             <div className="w-4 flex items-center justify-center">
@@ -273,7 +273,7 @@ export function SettingsPanel({ initialSettings }: SettingsPanelProps) {
               checked={settings.require_payment}
               onChange={savePaymentGate}
               disabled={isPending}
-              label="Require Payment to Activate Membership"
+              label="Online Payment in the App"
             />
           </div>
         </SettingRow>

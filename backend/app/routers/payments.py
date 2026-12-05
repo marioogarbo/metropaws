@@ -16,7 +16,7 @@ from app.domain import subscription_utils
 from app import schemas
 from app.database import get_db
 from app.domain.plan_utils import grant_plan_to_member, grant_plan_to_pet
-from app.routers.settings import get_payments_enabled
+from app.routers.settings import MANUAL_PAYMENT_MESSAGE, get_payments_enabled
 
 logger = logging.getLogger("metropaws.payments")
 
@@ -32,7 +32,7 @@ async def create_checkout(
     if not get_payments_enabled(db):
         raise HTTPException(
             status_code=400,
-            detail="Payments are currently disabled. Select a plan directly to get access.",
+            detail=MANUAL_PAYMENT_MESSAGE,
         )
 
     member = current_user.member
@@ -270,12 +270,25 @@ def get_plan_quotes(
         if not pet:
             raise HTTPException(status_code=404, detail="Pet not found")
 
+    return quote_active_plans(db, member, pet)
+
+
+def quote_active_plans(
+    db: Session, member: models.Member, pet: models.Pet | None
+) -> list[schemas.PlanQuoteOut]:
+    """Price and eligibility of every active plan for this member's pet.
+
+    Shared by the member's /payments/quotes and the admin's manual activation,
+    so the amount an admin collects in person is the amount checkout would
+    have charged. `pet` is None for a pet not yet created: everything is 'new'.
+    """
     plans = (
         db.query(models.Plan)
         .filter(models.Plan.is_active == True)
         .order_by(models.Plan.sort_order)
         .all()
     )
+    pet_id = pet.id if pet is not None else None
     quotes: list[schemas.PlanQuoteOut] = []
     for plan in plans:
         if pet is not None:
@@ -512,6 +525,27 @@ def _advance_subscription(
 
 
 def _grant_plan(db: Session, payment: models.Payment) -> None:
+    if payment.status == models.PaymentStatus.paid:
+        return
+    apply_paid_payment(db, payment)
+    if payment.status != models.PaymentStatus.paid:
+        return
+
+    # Email the member their branded PDF receipt. Best-effort and never raises —
+    # a mail hiccup must never undo a completed grant. Runs once per payment
+    # because every caller (webhook / poll / return / safety-net) only reaches
+    # _grant_plan while the payment is still pending.
+    from app import invoice_utils
+    invoice_utils.notify_payment_receipt(db, payment)
+
+
+def apply_paid_payment(db: Session, payment: models.Payment) -> None:
+    """Grant what a payment bought, award its PawPoints, mark it paid, commit.
+
+    No receipt email: online payments get one from _grant_plan. A payment an
+    admin took outside the app gets none until the client decides it should,
+    since that money may not have gone to the business named on the receipt.
+    """
     from app.domain.paw_points_utils import award_points, has_awarded_for_reference
 
     # Already granted — do nothing. Four independent paths call this (webhook,
@@ -586,10 +620,3 @@ def _grant_plan(db: Session, payment: models.Payment) -> None:
     payment.status = models.PaymentStatus.paid
     payment.paid_at = datetime.now(timezone.utc)
     db.commit()
-
-    # Email the member their branded PDF receipt. Best-effort and never raises —
-    # a mail hiccup must never undo a completed grant. Runs once per payment
-    # because every caller (webhook / poll / return / safety-net) only reaches
-    # _grant_plan while the payment is still pending.
-    from app import invoice_utils
-    invoice_utils.notify_payment_receipt(db, payment)

@@ -45,10 +45,12 @@ from app.schemas.pets import (
     PetUpdate,
     PetOut,
     PetActivatePlanRequest,
+    AdminActivatePlanRequest,
     PetWithHistoryOut,
 )
 from app.schemas.members import (
     MemberUpdate,
+    AdminMemberUpdate,
     MemberOut,
     MemberDeleteRequest,
     MemberDirectPayUpdate,
@@ -195,6 +197,7 @@ __all__ = [
     "MemberServiceOut",
     "MemberSummary",
     "MemberUpdate",
+    "AdminMemberUpdate",
     "MobileConfigOut",
     "NotificationOut",
     "PackDiscountOut",
@@ -214,6 +217,7 @@ __all__ = [
     "PaymentsEnabledOut",
     "PaymentsEnabledUpdate",
     "PetActivatePlanRequest",
+    "AdminActivatePlanRequest",
     "PetCreate",
     "PetOut",
     "PetServiceOut",

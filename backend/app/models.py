@@ -402,6 +402,11 @@ class PaymentStatus(str, enum.Enum):
     expired = "expired"
 
 
+# Payment.provider for money an admin collected outside the app (cash, bank or
+# e-wallet transfer). Nothing calls PayMongo for these rows.
+MANUAL_PAYMENT_PROVIDER = "manual"
+
+
 class Payment(Base):
     __tablename__ = "payments"
 

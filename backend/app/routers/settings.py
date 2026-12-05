@@ -41,6 +41,15 @@ def get_direct_provider_payment_enabled(db: Session) -> bool:
     return row.value == "true" if row else False
 
 
+# Shown verbatim in-app while online payment is switched off. The app's
+# _friendlyPlanError rewrites any message mentioning a provider, config or
+# environment, so this must avoid those words to reach the member as written.
+MANUAL_PAYMENT_MESSAGE = (
+    "Online payment is paused for now. Please contact MetroPaws to arrange "
+    "payment, and our team will activate your pet's plan."
+)
+
+
 def get_payments_enabled(db: Session) -> bool:
     row = db.query(models.AppSetting).filter(
         models.AppSetting.key == PAYMENTS_ENABLED_KEY
