@@ -214,3 +214,22 @@ def test_member_cannot_set_their_own_plan_label(client, db, member):
     assert response.status_code == 200
     db.refresh(member)
     assert member.plan_type is None
+
+
+def test_no_receipt_is_sent_when_the_grant_did_not_happen(db, make_member, make_plan, monkeypatch):
+    """A payment whose plan is gone is left pending, and gets no receipt."""
+    from app import invoice_utils
+    from app.routers.payments import _grant_plan
+
+    sent = []
+    monkeypatch.setattr(invoice_utils, "notify_payment_receipt", lambda _db, payment: sent.append(payment))
+    payment = models.Payment(
+        member_id=make_member().id, plan_id="no-such-plan", amount_php=PLAN_PRICE
+    )
+    db.add(payment)
+    db.flush()
+
+    _grant_plan(db, payment)
+
+    assert payment.status == models.PaymentStatus.pending
+    assert sent == []

@@ -528,6 +528,8 @@ def _grant_plan(db: Session, payment: models.Payment) -> None:
     if payment.status == models.PaymentStatus.paid:
         return
     apply_paid_payment(db, payment)
+    if payment.status != models.PaymentStatus.paid:
+        return
 
     # Email the member their branded PDF receipt. Best-effort and never raises —
     # a mail hiccup must never undo a completed grant. Runs once per payment
