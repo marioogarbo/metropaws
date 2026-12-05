@@ -15,6 +15,7 @@ import QRCode from "react-qr-code";
 import { cn } from "@/lib/utils";
 import type { Member, Pet } from "@/app/admin/(protected)/users/page";
 import { MemberDirectPayControl } from "@/components/admin/member-direct-pay-control";
+import { PetPlanActivation } from "@/components/admin/pet-plan-activation";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -126,7 +127,7 @@ function downloadQR(petId: string, petName: string) {
 
 // ── Pet Card ──────────────────────────────────────────────────────────────────
 
-function PetCard({ pet }: { pet: Pet }) {
+function PetCard({ pet, memberId }: { pet: Pet; memberId: string }) {
   const PetIcon = pet.species === "cat" ? Cat : Dog;
   const qrValue = pet.id;
   const age = petAge(pet.birth_year, pet.birth_month);
@@ -262,6 +263,8 @@ function PetCard({ pet }: { pet: Pet }) {
           </div>
         )}
       </div>
+
+      <PetPlanActivation memberId={memberId} petId={pet.id} petName={pet.name} />
     </div>
   );
 }
@@ -382,7 +385,7 @@ export function MemberDetail({
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {member.pets.map((pet) => (
-              <PetCard key={pet.id} pet={pet} />
+              <PetCard key={pet.id} pet={pet} memberId={member.id} />
             ))}
           </div>
         </>

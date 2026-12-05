@@ -243,8 +243,11 @@ def _method_label(payment: models.Payment) -> str:
     Fetches it from PayMongo (which records the chosen method); falls back to a
     neutral label if the provider isn't PayMongo or the lookup fails — never
     guesses a specific wallet."""
+    provider = (payment.provider or "").lower()
+    if provider == models.MANUAL_PAYMENT_PROVIDER:
+        return "Direct payment"
     code = None
-    if (payment.provider or "").lower() == "paymongo" and payment.provider_source_id:
+    if provider == "paymongo" and payment.provider_source_id:
         try:
             from app import paymongo
             code = paymongo.get_paid_payment_method(payment.provider_source_id)

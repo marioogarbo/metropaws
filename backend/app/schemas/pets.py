@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.services import PetServiceOut, ServiceLogBriefOut
 
@@ -68,6 +68,15 @@ class PetOut(BaseModel):
 
 class PetActivatePlanRequest(BaseModel):
     plan_id: str
+
+
+class AdminActivatePlanRequest(BaseModel):
+    """An admin activating a plan the member paid for outside the app.
+    `payment_reference` is the bank or e-wallet reference of that payment,
+    kept on the Payment row so the money can be traced."""
+
+    plan_id: str
+    payment_reference: str = Field(min_length=1, max_length=100)
 
 
 class PetWithHistoryOut(BaseModel):

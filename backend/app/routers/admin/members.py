@@ -64,7 +64,7 @@ def create_member_admin(
 @router.put("/members/{member_id}", response_model=schemas.MemberOut)
 def update_member_admin(
     member_id: str,
-    payload: schemas.MemberUpdate,
+    payload: schemas.AdminMemberUpdate,
     current_user: models.User = Depends(auth_utils.require_admin),
     db: Session = Depends(get_db),
 ):

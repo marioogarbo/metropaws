@@ -14,7 +14,6 @@ class MemberUpdate(BaseModel):
     last_name: Optional[str] = None
     phone: Optional[str] = None
     address: Optional[str] = None
-    plan_type: Optional[str] = None
     payout_method: Optional[str] = None
     payout_account_name: Optional[str] = None
     payout_account_number: Optional[str] = None
@@ -24,6 +23,13 @@ class MemberUpdate(BaseModel):
     @classmethod
     def phone_must_be_ph(cls, v):
         return validate_ph_phone(v)
+
+
+class AdminMemberUpdate(MemberUpdate):
+    """An admin's edit may also set the member-level plan label, which the
+    clinic scan shows. Members cannot: only a paid or admin grant sets it."""
+
+    plan_type: Optional[str] = None
 
 
 class MemberDeleteRequest(BaseModel):

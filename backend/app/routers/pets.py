@@ -3,10 +3,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app import models, schemas, auth as auth_utils
-from app.domain import plan_term_utils
 from app import storage
-from app.domain.plan_utils import grant_plan_to_pet
-from app.routers.settings import get_payments_enabled
+from app.routers.settings import MANUAL_PAYMENT_MESSAGE, get_payments_enabled
 from datetime import datetime
 
 router = APIRouter(prefix="/pets", tags=["pets"])
@@ -266,37 +264,22 @@ def activate_plan(
     current_user: models.User = Depends(auth_utils.get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Activate a plan for a specific pet. When payments are disabled, grants services
-    immediately. When payments are enabled, use POST /payments/checkout with pet_id instead."""
+    """Never grants. A member gets a plan only by paying: online through
+    POST /payments/checkout, or in person, after which an admin activates it
+    (POST /admin/members/{member_id}/pets/{pet_id}/activate-plan).
+
+    Kept because installed apps still call it on the Add-a-Pet flow while
+    online payment is switched off; they show the 403 detail to the member.
+    """
     member = _get_member(current_user, db)
     pet = _pet_query(db).filter(models.Pet.id == pet_id, models.Pet.member_id == member.id).first()
     if not pet:
         raise HTTPException(status_code=404, detail="Pet not found")
-
-    plan = (
-        db.query(models.Plan)
-        .filter(models.Plan.id == payload.plan_id, models.Plan.is_active == True)
-        .first()
-    )
-    if not plan:
-        raise HTTPException(status_code=404, detail="Plan not found or inactive")
 
     if get_payments_enabled(db):
         raise HTTPException(
             status_code=402,
             detail="Payment is required. Use POST /payments/checkout with pet_id to start checkout.",
         )
-
-    # Same upgrade/renewal gate as the paid checkout — the payments-disabled
-    # path must not become a side door around the eligibility rules.
-    allowed, code = plan_term_utils.purchase_eligibility(db, pet, plan)
-    if not allowed:
-        raise HTTPException(
-            status_code=409, detail=plan_term_utils.eligibility_message(code)
-        )
-
-    grant_plan_to_pet(db, pet, plan, member)
-    db.commit()
-    db.refresh(pet)
-    return pet
+    raise HTTPException(status_code=403, detail=MANUAL_PAYMENT_MESSAGE)
 
