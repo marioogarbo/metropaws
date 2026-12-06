@@ -5,6 +5,7 @@ from app import auth as auth_utils
 from app import models
 from app import schemas
 from app.database import get_db
+from app.datetime_utils import aware
 from app.domain.pricing_utils import (
     PACK_DISCOUNT_ENABLED_KEY,
     PACK_DISCOUNT_PERCENT_KEY,
@@ -107,20 +108,56 @@ def read_payments_enabled(db: Session = Depends(get_db)):
     return {"payments_enabled": get_payments_enabled(db)}
 
 
+def open_payment_proof(
+    db: Session, member: models.Member, pet_id: str
+) -> models.PaymentProofSubmission | None:
+    """The pet's latest proof of payment, while it still needs the member's
+    attention: pending (wait, don't pay again) or rejected (pay or resend).
+    None once it is confirmed, or for a pet that is not this member's."""
+    latest = (
+        db.query(models.PaymentProofSubmission)
+        .filter(
+            models.PaymentProofSubmission.pet_id == pet_id,
+            models.PaymentProofSubmission.member_id == member.id,
+        )
+        .order_by(models.PaymentProofSubmission.created_at.desc())
+        .first()
+    )
+    if latest is None or latest.status == models.PaymentProofStatus.confirmed:
+        return None
+    if latest.status == models.PaymentProofStatus.rejected and _plan_granted_since(latest):
+        return None
+    return latest
+
+
+def _plan_granted_since(proof: models.PaymentProofSubmission) -> bool:
+    """The pet got a plan (in person, or online) after this proof was
+    reviewed, so its rejection is old news and must not greet the member
+    again at their next renewal."""
+    activated_at = proof.pet.plan_activated_at if proof.pet else None
+    if activated_at is None or proof.reviewed_at is None:
+        return False
+    return aware(activated_at) > aware(proof.reviewed_at)
+
+
 @router.get("/settings/pay-by-qr", response_model=schemas.PayByQrOut)
 def read_pay_by_qr(
+    pet_id: str | None = None,
     current_user: models.User = Depends(auth_utils.get_current_user),
     db: Session = Depends(get_db),
 ):
     """The QR codes a member scans to pay for a plan while online payment is
     off. Empty while online payment is on, so the app never offers two ways
-    to pay at once."""
+    to pay at once. With `pet_id`, also that pet's open proof of payment."""
     payments_enabled = get_payments_enabled(db)
     methods = [] if payments_enabled else active_payment_qr_methods(db)
+    member = current_user.member
+    proof = open_payment_proof(db, member, pet_id) if pet_id and member else None
     return {
         "payments_enabled": payments_enabled,
         "message": manual_payment_message(db),
         "methods": methods,
+        "proof": proof,
     }
 
 

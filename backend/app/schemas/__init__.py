@@ -85,6 +85,10 @@ from app.schemas.payments import (
     PlanQuoteOut,
     PaymentOut,
     AdminPaymentOut,
+    PaymentProofOut,
+    AdminPaymentProofOut,
+    PaymentProofConfirmRequest,
+    PaymentProofRejectRequest,
 )
 from app.schemas.reimbursements import (
     ReimbursementEventOut,
@@ -220,6 +224,10 @@ __all__ = [
     "PawRewardReachOut",
     "PawRewardUpdate",
     "PaymentOut",
+    "PaymentProofOut",
+    "AdminPaymentProofOut",
+    "PaymentProofConfirmRequest",
+    "PaymentProofRejectRequest",
     "PaymentsEnabledOut",
     "PaymentsEnabledUpdate",
     "PetActivatePlanRequest",

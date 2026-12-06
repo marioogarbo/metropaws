@@ -1,6 +1,10 @@
 """App settings and feature flags, including the ones the mobile app reads at startup."""
 
+from typing import Optional
+
 from pydantic import BaseModel, Field
+
+from app.schemas.payments import PaymentProofOut
 
 
 class AppSettingOut(BaseModel):
@@ -82,8 +86,12 @@ class PayByQrOut(BaseModel):
 
     `methods` holds the active QR codes, and is empty while online payment is
     on. `message` is the text to show when there is nothing to scan.
+    `proof` is the asked-about pet's latest proof of payment while it is
+    pending or rejected, so the app can show "waiting for confirmation"
+    instead of the codes; null otherwise, and whenever no pet_id was given.
     """
 
     payments_enabled: bool
     message: str
     methods: list[PaymentQrMethodOut]
+    proof: Optional[PaymentProofOut] = None

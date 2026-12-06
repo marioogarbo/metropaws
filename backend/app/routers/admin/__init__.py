@@ -16,6 +16,7 @@ from app.routers.admin import (
     members,
     partners,
     paw_points,
+    payment_proofs,
     payment_qr,
     payments,
     pets,
@@ -38,6 +39,7 @@ for _module in (
     analytics,
     payments,
     payment_qr,
+    payment_proofs,
     paw_points,
     reimbursements,
 ):

@@ -4,8 +4,12 @@ from sqlalchemy.orm import Session, joinedload
 
 from app import models, schemas, auth as auth_utils
 from app.database import get_db
-from app.domain import plan_term_utils
-from app.routers.payments import apply_paid_payment, quote_active_plans
+from app.routers.payments import (
+    ManualCharge,
+    quote_active_plans,
+    record_manual_payment,
+    require_eligible_quote,
+)
 
 router = APIRouter(tags=["admin"])
 
@@ -98,32 +102,15 @@ def activate_pet_plan_admin(
     rules, same benefit replacement, same PawPoints. No receipt is emailed.
     """
     pet = _find_member_pet(db, member_id, pet_id)
-    plan = (
-        db.query(models.Plan)
-        .filter(models.Plan.id == payload.plan_id, models.Plan.is_active == True)
-        .first()
+    quote = require_eligible_quote(db, pet, payload.plan_id)
+    return record_manual_payment(
+        db,
+        pet,
+        ManualCharge(
+            plan_id=quote.plan_id,
+            amount_php=quote.final_php,
+            discount_php=quote.discount_php,
+            reference=payload.payment_reference.strip(),
+            admin_id=current_user.id,
+        ),
     )
-    if not plan:
-        raise HTTPException(status_code=404, detail="Plan not found or inactive")
-
-    quote = next(q for q in quote_active_plans(db, pet.member, pet) if q.plan_id == plan.id)
-    if not quote.eligible:
-        raise HTTPException(
-            status_code=409, detail=plan_term_utils.eligibility_message(quote.eligibility)
-        )
-
-    payment = models.Payment(
-        member_id=member_id,
-        plan_id=plan.id,
-        pet_id=pet.id,
-        amount_php=quote.final_php,
-        discount_php=quote.discount_php,
-        provider=models.MANUAL_PAYMENT_PROVIDER,
-        provider_payment_id=payload.payment_reference.strip(),
-        status=models.PaymentStatus.pending,
-    )
-    db.add(payment)
-    db.flush()
-    apply_paid_payment(db, payment)
-    db.refresh(payment)
-    return payment

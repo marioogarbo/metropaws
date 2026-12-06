@@ -245,6 +245,9 @@ def delete_pet(
     db.query(models.ServiceLog).filter(models.ServiceLog.pet_id == pet.id).update(
         {models.ServiceLog.pet_id: None}, synchronize_session=False
     )
+    db.query(models.PaymentProofSubmission).filter(
+        models.PaymentProofSubmission.pet_id == pet.id
+    ).update({models.PaymentProofSubmission.pet_id: None}, synchronize_session=False)
 
     try:
         db.delete(pet)

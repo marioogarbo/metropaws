@@ -3,6 +3,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Wallet } from "lucide-react";
 import { PaymentsTable } from "@/components/admin/payments-table";
+import {
+  PaymentProofsQueue,
+  type AdminPaymentProof,
+} from "@/components/admin/payment-proofs-queue";
 
 const BACKEND_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL ?? "https://metropaws-backend.onrender.com";
@@ -24,32 +28,37 @@ export interface AdminPayment {
   paid_at: string | null;
 }
 
-async function PaymentsContent({ token }: { token: string }) {
-  let payments: AdminPayment[] = [];
-  let fetchError = false;
-  let unauthorized = false;
+type Fetched<T> = { data: T; fetchError: boolean; unauthorized: boolean };
 
+async function fetchAdminList<T>(path: string, token: string): Promise<Fetched<T[]>> {
   try {
-    const res = await fetch(`${BACKEND_URL}/admin/payments`, {
+    const res = await fetch(`${BACKEND_URL}${path}`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
-    if (res.ok) {
-      payments = await res.json();
-    } else if (res.status === 401) {
-      unauthorized = true;
-    } else {
-      fetchError = true;
-    }
+    if (res.ok) return { data: await res.json(), fetchError: false, unauthorized: false };
+    return { data: [], fetchError: res.status !== 401, unauthorized: res.status === 401 };
   } catch {
-    fetchError = true;
+    return { data: [], fetchError: true, unauthorized: false };
   }
+}
 
-  // redirect() throws — it must run OUTSIDE the try/catch or the catch
-  // swallows it and the page shows a fetch error instead of the login page.
-  if (unauthorized) redirect("/admin/login");
+async function PaymentsContent({ token }: { token: string }) {
+  const [payments, proofs] = await Promise.all([
+    fetchAdminList<AdminPayment>("/admin/payments", token),
+    fetchAdminList<AdminPaymentProof>("/admin/payment-proofs", token),
+  ]);
 
-  return <PaymentsTable payments={payments} fetchError={fetchError} />;
+  // redirect() throws, so it runs after both fetches have settled rather than
+  // inside a try/catch that would swallow it.
+  if (payments.unauthorized || proofs.unauthorized) redirect("/admin/login");
+
+  return (
+    <>
+      <PaymentProofsQueue proofs={proofs.data} fetchError={proofs.fetchError} />
+      <PaymentsTable payments={payments.data} fetchError={payments.fetchError} />
+    </>
+  );
 }
 
 function PaymentsSkeleton() {
@@ -102,8 +111,8 @@ export default async function AdminPaymentsPage() {
           Payments
         </h1>
         <p className="text-sm text-[oklch(0.48_0.020_258)] mt-2">
-          Every checkout and who made it — use the PayMongo reference to
-          cross-check against the PayMongo dashboard.
+          Every payment and who made it. Check proofs of QR payments first:
+          those members are waiting for their plan.
         </p>
       </div>
 

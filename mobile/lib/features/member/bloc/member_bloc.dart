@@ -14,6 +14,10 @@ import '../../../core/services/auth_storage.dart';
 import 'member_event.dart';
 import 'member_state.dart';
 
+const _proofSendFailed =
+    "Couldn't send your proof of payment. Check your connection and try "
+    'again.';
+
 class MemberBloc extends Bloc<MemberEvent, MemberState> {
   MemberBloc() : super(MemberInitial()) {
     on<MemberLoadRequested>(_onLoad);
@@ -28,6 +32,7 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
     on<PawPointsBalanceLoadRequested>(_onPawPointsBalanceLoad);
     on<PlansLoadRequested>(_onPlansLoad);
     on<CheckoutRequested>(_onCheckout);
+    on<PaymentProofSubmitted>(_onPaymentProofSubmit);
     on<InstallmentRequested>(_onInstallment);
     on<PaymentStatusPolled>(_onPaymentPoll);
     on<ReimbursementsLoadRequested>(_onReimbursementsLoad);
@@ -259,7 +264,7 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
             .catchError((_) => <PlanQuote>[]),
         // Pay by QR is only used while online payment is off; a failure
         // falls back to a contact-MetroPaws message rather than blocking.
-        ApiService.fetchPayByQr()
+        ApiService.fetchPayByQr(petId: event.petId)
             .then<PayByQr?>((p) => p)
             .catchError((_) => null),
       ]);
@@ -274,6 +279,24 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
       ));
     } catch (_) {
       emit(MemberFailure('Could not load plans.'));
+    }
+  }
+
+  Future<void> _onPaymentProofSubmit(
+    PaymentProofSubmitted event,
+    Emitter<MemberState> emit,
+  ) async {
+    emit(PaymentProofSending());
+    try {
+      final proof = await ApiService.submitPaymentProof(
+        (petId: event.petId, planId: event.planId),
+        event.input,
+      );
+      emit(PaymentProofSent(proof));
+    } on ApiException catch (e) {
+      emit(PaymentProofFailed(e.message));
+    } catch (_) {
+      emit(PaymentProofFailed(_proofSendFailed));
     }
   }
 
