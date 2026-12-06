@@ -86,7 +86,7 @@ class PaymentProofOut(BaseModel):
     """
 
     id: str
-    pet_id: str
+    pet_id: Optional[str]
     plan_id: str
     quoted_amount_centavos: int
     quoted_discount_centavos: int
@@ -107,7 +107,8 @@ class AdminPaymentProofOut(PaymentProofOut):
     member_first_name: str
     member_last_name: str
     member_email: Optional[str]
-    pet_name: str
+    # None once the member deleted the pet after sending the proof.
+    pet_name: Optional[str]
     plan_name: str
 
 

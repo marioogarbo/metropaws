@@ -68,6 +68,8 @@ async def create_checkout(
     )
     if not pet:
         raise HTTPException(status_code=404, detail="Pet not found")
+    # Online payment may come back while a QR payment is still being checked.
+    _refuse_while_proof_pending(db, member, pet.id)
 
     # Upgrade/renewal rules (plan_term_utils): mid-term only a strictly higher
     # plan with untouched benefits; same/lower plans wait for the renewal
@@ -300,6 +302,14 @@ def _member_pet(db: Session, member: models.Member, pet_id: str) -> models.Pet:
     return pet
 
 
+def _refuse_while_proof_pending(db: Session, member: models.Member, pet_id: str) -> None:
+    """The member already says they paid for this pet; a second payment would
+    be the double charge proofs exist to prevent."""
+    open_proof = open_payment_proof(db, member, pet_id)
+    if open_proof is not None and open_proof.status == models.PaymentProofStatus.pending:
+        raise HTTPException(status_code=409, detail=PROOF_ALREADY_SENT_MESSAGE)
+
+
 def _optional_reference(reference_number: str | None) -> str | None:
     cleaned = (reference_number or "").strip()
     if len(cleaned) > PROOF_REFERENCE_MAX_LENGTH:
@@ -336,9 +346,7 @@ def submit_payment_proof(
     if not member:
         raise HTTPException(status_code=403, detail="Only members can send proof of payment.")
     pet = _member_pet(db, member, pet_id)
-    open_proof = open_payment_proof(db, member, pet.id)
-    if open_proof is not None and open_proof.status == models.PaymentProofStatus.pending:
-        raise HTTPException(status_code=409, detail=PROOF_ALREADY_SENT_MESSAGE)
+    _refuse_while_proof_pending(db, member, pet.id)
 
     quote = require_eligible_quote(db, pet, plan_id)
     reference = _optional_reference(reference_number)

@@ -5,6 +5,7 @@ from app import auth as auth_utils
 from app import models
 from app import schemas
 from app.database import get_db
+from app.datetime_utils import aware
 from app.domain.pricing_utils import (
     PACK_DISCOUNT_ENABLED_KEY,
     PACK_DISCOUNT_PERCENT_KEY,
@@ -124,7 +125,19 @@ def open_payment_proof(
     )
     if latest is None or latest.status == models.PaymentProofStatus.confirmed:
         return None
+    if latest.status == models.PaymentProofStatus.rejected and _plan_granted_since(latest):
+        return None
     return latest
+
+
+def _plan_granted_since(proof: models.PaymentProofSubmission) -> bool:
+    """The pet got a plan (in person, or online) after this proof was
+    reviewed, so its rejection is old news and must not greet the member
+    again at their next renewal."""
+    activated_at = proof.pet.plan_activated_at if proof.pet else None
+    if activated_at is None or proof.reviewed_at is None:
+        return False
+    return aware(activated_at) > aware(proof.reviewed_at)
 
 
 @router.get("/settings/pay-by-qr", response_model=schemas.PayByQrOut)

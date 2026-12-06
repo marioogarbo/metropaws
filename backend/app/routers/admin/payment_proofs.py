@@ -21,6 +21,11 @@ from app.routers.payments import (
 
 router = APIRouter(tags=["admin"])
 
+PET_REMOVED_MESSAGE = (
+    "The member has since removed this pet, so there is no plan to activate. "
+    "Reject the proof and arrange a refund with the member."
+)
+
 NO_REFERENCE_MESSAGE = (
     "The member sent no reference number. Enter the reference from the "
     "company account so the payment can be traced."
@@ -28,9 +33,11 @@ NO_REFERENCE_MESSAGE = (
 
 
 def _find_pending_proof(db: Session, proof_id: str) -> models.PaymentProofSubmission:
+    # Locked, so two admins clicking at once cannot both grant the plan.
     proof = (
         db.query(models.PaymentProofSubmission)
         .filter(models.PaymentProofSubmission.id == proof_id)
+        .with_for_update()
         .first()
     )
     if not proof:
@@ -50,7 +57,7 @@ def _admin_view(proof: models.PaymentProofSubmission) -> schemas.AdminPaymentPro
         member_first_name=member.first_name,
         member_last_name=member.last_name,
         member_email=member.user.email if member.user else None,
-        pet_name=proof.pet.name,
+        pet_name=proof.pet.name if proof.pet else None,
         plan_name=proof.plan.name,
     )
 
@@ -90,6 +97,8 @@ def confirm_payment_proof(
     pet's plan may have changed since they paid.
     """
     proof = _find_pending_proof(db, proof_id)
+    if proof.pet is None:
+        raise HTTPException(status_code=409, detail=PET_REMOVED_MESSAGE)
     reference = (payload.payment_reference or "").strip() or proof.reference_number
     if not reference:
         raise HTTPException(status_code=422, detail=NO_REFERENCE_MESSAGE)

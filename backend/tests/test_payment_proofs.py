@@ -361,3 +361,55 @@ def test_activating_in_person_also_closes_the_pending_proof(
     )
 
     assert _proof_shown_to_member(client, member, pet) is None
+
+
+# --- Edges around the proof ---
+
+
+def _switch_payments_on(db):
+    db.query(models.AppSetting).filter_by(key=PAYMENTS_ENABLED_KEY).one().value = "true"
+    db.flush()
+
+
+def test_online_checkout_is_refused_while_a_proof_is_pending(client, db, member, pet, plan, submit, payments_off):
+    """Online payment may return before an admin has checked the QR payment."""
+    submit()
+    _switch_payments_on(db)
+
+    response = client.post(
+        "/payments/checkout",
+        json={"plan_id": plan.id, "pet_id": pet.id},
+        headers=_headers(member.user),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == PROOF_ALREADY_SENT_MESSAGE
+
+
+def test_a_member_can_still_delete_a_pet_with_a_proof(client, db, member, pet, submit, payments_off):
+    proof_id = submit().json()["id"]
+
+    response = client.delete(f"/pets/{pet.id}", headers=_headers(member.user))
+
+    assert response.status_code == 204
+    assert db.query(models.PaymentProofSubmission).filter_by(id=proof_id).one().pet_id is None
+
+
+def test_a_proof_for_a_removed_pet_cannot_be_confirmed(client, admin, member, pet, submit, payments_off):
+    proof_id = submit().json()["id"]
+    client.delete(f"/pets/{pet.id}", headers=_headers(member.user))
+
+    assert _confirm(client, admin, proof_id).status_code == 409
+
+
+def test_a_rejection_is_forgotten_once_the_pet_gets_its_plan(client, admin, member, pet, plan, submit, payments_off):
+    """Otherwise the old reason would greet the member again at renewal."""
+    _reject(client, admin, submit().json()["id"])
+
+    client.post(
+        f"/admin/members/{pet.member_id}/pets/{pet.id}/activate-plan",
+        json={"plan_id": plan.id, "payment_reference": REFERENCE},
+        headers=_headers(admin),
+    )
+
+    assert _proof_shown_to_member(client, member, pet) is None

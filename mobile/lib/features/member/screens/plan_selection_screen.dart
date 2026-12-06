@@ -1258,7 +1258,14 @@ class _PayByQrSheetState extends State<_PayByQrSheet> {
           top: false,
           child: ListView(
             controller: scrollController,
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+            // A modal sheet does not resize for the keyboard; this keeps the
+            // "I've paid" reference field above it.
+            padding: EdgeInsets.fromLTRB(
+              24,
+              12,
+              24,
+              32 + MediaQuery.viewInsetsOf(context).bottom,
+            ),
             children: [
               Center(
                 child: Container(

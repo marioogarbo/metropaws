@@ -555,7 +555,9 @@ class PaymentProofSubmission(Base):
 
     id = Column(String, primary_key=True, default=gen_uuid)
     member_id = Column(String, ForeignKey("members.id"), nullable=False, index=True)
-    pet_id = Column(String, ForeignKey("pets.id"), nullable=False, index=True)
+    # Nullable like Payment.pet_id: deleting the pet detaches its proofs,
+    # which are payment records and stay.
+    pet_id = Column(String, ForeignKey("pets.id"), nullable=True, index=True)
     plan_id = Column(String, ForeignKey("plans.id"), nullable=False)
     quoted_amount_centavos = Column(Integer, nullable=False)
     quoted_discount_centavos = Column(Integer, nullable=False, default=0)

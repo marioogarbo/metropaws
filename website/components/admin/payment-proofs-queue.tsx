@@ -23,7 +23,8 @@ export interface AdminPaymentProof {
   member_first_name: string;
   member_last_name: string;
   member_email: string | null;
-  pet_name: string;
+  /** Null once the member removed the pet after sending the proof. */
+  pet_name: string | null;
   plan_name: string;
   quoted_amount_centavos: number;
   quoted_discount_centavos: number;
@@ -33,6 +34,8 @@ export interface AdminPaymentProof {
 }
 
 const CENTAVOS_PER_PESO = 100;
+const REFERENCE_MAX_LENGTH = 100;
+const REASON_MAX_LENGTH = 500;
 
 const peso = new Intl.NumberFormat("en-PH", {
   style: "currency",
@@ -109,6 +112,7 @@ function ProofCard({ proof }: { proof: AdminPaymentProof }) {
   const [isPending, startTransition] = useTransition();
 
   const memberName = `${proof.member_first_name} ${proof.member_last_name}`;
+  const petName = proof.pet_name ?? "Removed pet";
   const amount = formatCentavos(proof.quoted_amount_centavos);
 
   function reset(next: Mode) {
@@ -124,7 +128,7 @@ function ProofCard({ proof }: { proof: AdminPaymentProof }) {
         setError(result.error);
         return;
       }
-      toast.success(`${proof.plan_name} activated for ${proof.pet_name}.`);
+      toast.success(`${proof.plan_name} activated for ${petName}.`);
     });
   }
 
@@ -143,12 +147,12 @@ function ProofCard({ proof }: { proof: AdminPaymentProof }) {
   return (
     <li className="rounded-xl border border-[oklch(0.88_0.010_258)] bg-[oklch(0.99_0.005_80)] p-5">
       <div className="flex flex-col gap-5 sm:flex-row">
-        <Screenshot url={proof.screenshot_url} petName={proof.pet_name} />
+        <Screenshot url={proof.screenshot_url} petName={petName} />
         <div className="min-w-0 flex-1 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-[oklch(0.24_0.055_258)]">
-                {proof.pet_name} · {proof.plan_name}
+                {petName} · {proof.plan_name}
               </p>
               <p className="truncate text-sm text-[oklch(0.48_0.020_258)]">
                 <Link
@@ -195,7 +199,13 @@ function ProofCard({ proof }: { proof: AdminPaymentProof }) {
           )}
 
           {mode === "confirming" && (
-            <div className="space-y-3 border-t border-[oklch(0.92_0.010_258)] pt-4">
+            <ReviewPanel
+              actionLabel="Activate plan"
+              canSubmit={reference.trim().length > 0}
+              isPending={isPending}
+              onSubmit={confirm}
+              onCancel={() => reset("idle")}
+            >
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-[oklch(0.48_0.020_258)]">
                   Reference in the company account
@@ -203,7 +213,7 @@ function ProofCard({ proof }: { proof: AdminPaymentProof }) {
                 <input
                   type="text"
                   value={reference}
-                  maxLength={100}
+                  maxLength={REFERENCE_MAX_LENGTH}
                   disabled={isPending}
                   onChange={(event) => setReference(event.target.value)}
                   placeholder="e.g. GCash ref no."
@@ -211,36 +221,28 @@ function ProofCard({ proof }: { proof: AdminPaymentProof }) {
                 />
               </label>
               <p className="text-sm text-[oklch(0.24_0.055_258)]">
-                Activate <strong>{proof.plan_name}</strong> for <strong>{proof.pet_name}</strong>{" "}
+                Activate <strong>{proof.plan_name}</strong> for <strong>{petName}</strong>{" "}
                 and record <strong>{amount}</strong> as paid. This replaces any current benefits
                 with a fresh one-year term.
               </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={confirm}
-                  disabled={isPending || reference.trim().length === 0}
-                  className={PRIMARY_BUTTON}
-                >
-                  {isPending && <Loader2 size={14} className="animate-spin" />}
-                  Activate plan
-                </button>
-                <button type="button" onClick={() => reset("idle")} disabled={isPending} className={QUIET_BUTTON}>
-                  Cancel
-                </button>
-              </div>
-            </div>
+            </ReviewPanel>
           )}
 
           {mode === "rejecting" && (
-            <div className="space-y-3 border-t border-[oklch(0.92_0.010_258)] pt-4">
+            <ReviewPanel
+              actionLabel="Reject proof"
+              canSubmit={reason.trim().length > 0}
+              isPending={isPending}
+              onSubmit={reject}
+              onCancel={() => reset("idle")}
+            >
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-[oklch(0.48_0.020_258)]">
                   Why? The member reads this in the app.
                 </span>
                 <textarea
                   value={reason}
-                  maxLength={500}
+                  maxLength={REASON_MAX_LENGTH}
                   rows={2}
                   disabled={isPending}
                   onChange={(event) => setReason(event.target.value)}
@@ -248,21 +250,7 @@ function ProofCard({ proof }: { proof: AdminPaymentProof }) {
                   className={FIELD_CLASS}
                 />
               </label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={reject}
-                  disabled={isPending || reason.trim().length === 0}
-                  className={PRIMARY_BUTTON}
-                >
-                  {isPending && <Loader2 size={14} className="animate-spin" />}
-                  Reject proof
-                </button>
-                <button type="button" onClick={() => reset("idle")} disabled={isPending} className={QUIET_BUTTON}>
-                  Cancel
-                </button>
-              </div>
-            </div>
+            </ReviewPanel>
           )}
 
           {error && (
@@ -273,6 +261,45 @@ function ProofCard({ proof }: { proof: AdminPaymentProof }) {
         </div>
       </div>
     </li>
+  );
+}
+
+interface ReviewPanelProps {
+  actionLabel: string;
+  canSubmit: boolean;
+  isPending: boolean;
+  onSubmit: () => void;
+  onCancel: () => void;
+  children: React.ReactNode;
+}
+
+/** One review step (confirm or reject): its fields, then act or cancel. */
+function ReviewPanel({
+  actionLabel,
+  canSubmit,
+  isPending,
+  onSubmit,
+  onCancel,
+  children,
+}: ReviewPanelProps) {
+  return (
+    <div className="space-y-3 border-t border-[oklch(0.92_0.010_258)] pt-4">
+      {children}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onSubmit}
+          disabled={isPending || !canSubmit}
+          className={PRIMARY_BUTTON}
+        >
+          {isPending && <Loader2 size={14} className="animate-spin" />}
+          {actionLabel}
+        </button>
+        <button type="button" onClick={onCancel} disabled={isPending} className={QUIET_BUTTON}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 
