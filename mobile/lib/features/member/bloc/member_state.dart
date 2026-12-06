@@ -1,6 +1,7 @@
 import '../../../core/models/member.dart';
 import '../../../core/models/booking.dart';
 import '../../../core/models/paw_points.dart';
+import '../../../core/models/pay_by_qr.dart';
 import '../../../core/models/plan.dart';
 import '../../../core/models/plan_quote.dart';
 import '../../../core/models/reimbursement.dart';
@@ -86,10 +87,15 @@ class PlansLoaded extends MemberState {
   /// applies any discount at checkout, so the charge is never wrong).
   final Map<String, PlanQuote> quotes;
 
+  /// The QR codes to pay by while online payment is off. Null when that
+  /// fetch failed — the screen then shows a contact-MetroPaws message.
+  final PayByQr? payByQr;
+
   PlansLoaded({
     required this.plans,
     required this.paymentsEnabled,
     this.quotes = const {},
+    this.payByQr,
   });
 }
 

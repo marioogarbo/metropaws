@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/models/pay_by_qr.dart';
 import '../../../core/models/plan.dart';
 import '../../../core/models/plan_quote.dart';
 import '../../../core/services/api_service.dart';
@@ -13,6 +14,7 @@ import '../../../core/widgets/mp_button.dart';
 import '../../../core/widgets/mp_error_banner.dart';
 import '../../../core/widgets/mp_help_sheet.dart';
 import '../../../core/widgets/mp_text_field.dart';
+import '../../../core/widgets/pay_by_qr_section.dart';
 import '../../../core/widgets/scale_button.dart';
 import '../../../theme.dart';
 
@@ -143,6 +145,15 @@ class _AddPetScreenState extends State<AddPetScreen> {
   String _cadence = 'annual';
   bool _agreementAccepted = false;
 
+  /// QR codes to pay by while online payment is off. Null until loaded, or
+  /// when the fetch failed.
+  PayByQr? _payByQr;
+
+  /// The pet was registered while online payment was off: the done step shows
+  /// how to pay by QR instead of a PayMongo hand-off. An admin activates the
+  /// plan once the money arrives — the member can never grant it themselves.
+  bool _payByQrMode = false;
+
   // Post-activation payment tracking. The payment id MUST be kept: polling
   // GET /payments/{id} is what reconciles + activates the plan server-side
   // when the webhook never reaches this environment. Losing it once left a
@@ -183,6 +194,7 @@ class _AddPetScreenState extends State<AddPetScreen> {
         ApiService.fetchPlanQuotes()
             .then<List<PlanQuote>>((q) => q)
             .catchError((_) => <PlanQuote>[]),
+        _fetchPayByQr(),
       ]);
       if (mounted) {
         setState(() {
@@ -190,6 +202,9 @@ class _AddPetScreenState extends State<AddPetScreen> {
           _quotes = {
             for (final q in results[1] as List<PlanQuote>) q.planId: q,
           };
+          _payByQr = results[2] as PayByQr?;
+          // Only a year can be paid by QR, so there is no cadence to choose.
+          if (_onlinePaymentOff) _cadence = 'annual';
           _plansLoading = false;
         });
       }
@@ -197,6 +212,12 @@ class _AddPetScreenState extends State<AddPetScreen> {
       if (mounted) setState(() => _plansLoading = false);
     }
   }
+
+  /// Tolerant: a failure leaves the done step on its contact-MetroPaws message.
+  Future<PayByQr?> _fetchPayByQr() =>
+      ApiService.fetchPayByQr().then<PayByQr?>((p) => p).catchError((_) => null);
+
+  bool get _onlinePaymentOff => _payByQr?.paymentsEnabled == false;
 
   @override
   void dispose() {
@@ -539,9 +560,16 @@ class _AddPetScreenState extends State<AddPetScreen> {
           _resetScroll();
         }
       } else {
-        await ApiService.activatePetPlan(petId, _selectedPlanId!);
+        // Pay by QR: the pet now exists for an admin to activate, and nothing
+        // else is called — activate-plan would only answer 403.
+        final payByQr = await _fetchPayByQr();
         if (mounted) {
-          setState(() => _step = _stepDone);
+          setState(() {
+            _payByQr = payByQr ?? _payByQr;
+            _payByQrMode = true;
+            _cadence = 'annual';
+            _step = _stepDone;
+          });
           _resetScroll();
         }
       }
@@ -657,6 +685,7 @@ class _AddPetScreenState extends State<AddPetScreen> {
           onPlanSelected: (id) => setState(() => _selectedPlanId = id),
           cadence: _cadence,
           onCadenceChanged: (v) => setState(() => _cadence = v),
+          showCadence: !_onlinePaymentOff,
           agreementAccepted: _agreementAccepted,
           onAgreementChanged: (v) => setState(() => _agreementAccepted = v),
           error: _error,
@@ -673,6 +702,8 @@ class _AddPetScreenState extends State<AddPetScreen> {
           checkoutUrl: _checkoutUrl,
           paid: _paid,
           waiting: _pollTimer != null,
+          payByQrMode: _payByQrMode,
+          payByQr: _payByQr,
         ),
     };
 
@@ -691,7 +722,7 @@ class _AddPetScreenState extends State<AddPetScreen> {
           title: Text(
             _step < _stepDone
                 ? 'Add a pet'
-                : (_checkoutUrl != null && !_paid)
+                : (_payByQrMode || (_checkoutUrl != null && !_paid))
                     ? 'Almost there'
                     : 'All done!',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -2242,6 +2273,9 @@ class _PlanStep extends StatelessWidget {
   final void Function(String?) onPlanSelected;
   final String cadence;
   final ValueChanged<String> onCadenceChanged;
+
+  /// False while online payment is off: monthly can't be paid by QR.
+  final bool showCadence;
   final bool agreementAccepted;
   final ValueChanged<bool> onAgreementChanged;
   final String? error;
@@ -2254,6 +2288,7 @@ class _PlanStep extends StatelessWidget {
     required this.onPlanSelected,
     required this.cadence,
     required this.onCadenceChanged,
+    required this.showCadence,
     required this.agreementAccepted,
     required this.onAgreementChanged,
     required this.error,
@@ -2291,7 +2326,7 @@ class _PlanStep extends StatelessWidget {
             ),
           )
         else ...[
-          if (plans.any((p) => p.priceMonthly != null)) ...[
+          if (showCadence && plans.any((p) => p.priceMonthly != null)) ...[
             CadenceToggle(cadence: cadence, onChanged: onCadenceChanged),
             const SizedBox(height: 16),
           ],
@@ -2557,6 +2592,8 @@ class _DoneStep extends StatelessWidget {
   final String? checkoutUrl;
   final bool paid;
   final bool waiting;
+  final bool payByQrMode;
+  final PayByQr? payByQr;
 
   const _DoneStep({
     required this.petName,
@@ -2567,6 +2604,8 @@ class _DoneStep extends StatelessWidget {
     required this.checkoutUrl,
     required this.paid,
     required this.waiting,
+    required this.payByQrMode,
+    required this.payByQr,
   });
 
   bool get _isMonthly => cadence == 'monthly' && plan?.priceMonthly != null;
@@ -2575,8 +2614,42 @@ class _DoneStep extends StatelessWidget {
   Widget build(BuildContext context) {
     // Pending only until the payment watch confirms — then this flips to the
     // success treatment, which is also the no-checkout (payments off) path.
+    if (payByQrMode) return _payByQrPending(context);
     final showPending = checkoutUrl != null && !paid;
     return showPending ? _pending(context) : _success(context);
+  }
+
+  // ── Online payment off ──────────────────────────────────────────────────
+
+  /// The pet is registered; its plan waits for a QR payment that an admin
+  /// confirms. The amount is the server quote only — never the list price,
+  /// because here the member moves the money themselves.
+  Widget _payByQrPending(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final who = petName.isEmpty ? 'your pet' : petName;
+    final planName = plan?.name;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('One step left', style: tt.displaySmall),
+        const SizedBox(height: 6),
+        Text(
+          planName == null
+              ? '$who is registered. Pay by QR to activate their plan.'
+              : '$who is registered. Pay for the $planName plan by QR to '
+                  'activate it.',
+          style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 24),
+        PayByQrSection(
+          amountPhp: quote?.finalPhp,
+          petName: petName,
+          payByQr: payByQr,
+        ),
+      ],
+    );
   }
 
   // ── Before payment ──────────────────────────────────────────────────────
