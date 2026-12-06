@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CheckoutRequest(BaseModel):
@@ -76,3 +76,49 @@ class AdminPaymentOut(BaseModel):
     provider_payment_id: Optional[str]
     created_at: datetime
     paid_at: Optional[datetime]
+
+
+class PaymentProofOut(BaseModel):
+    """A member's "I paid by QR" for one pet's plan, as the member sees it.
+
+    `quoted_amount_centavos` is the server quote at the moment of submitting —
+    what the app told the member to pay.
+    """
+
+    id: str
+    pet_id: str
+    plan_id: str
+    quoted_amount_centavos: int
+    quoted_discount_centavos: int
+    reference_number: Optional[str]
+    screenshot_url: Optional[str]
+    status: str
+    rejection_reason: Optional[str]
+    created_at: datetime
+    reviewed_at: Optional[datetime]
+
+    model_config = {"from_attributes": True}
+
+
+class AdminPaymentProofOut(PaymentProofOut):
+    """A proof in the admin's review queue, with who and what it is for."""
+
+    member_id: str
+    member_first_name: str
+    member_last_name: str
+    member_email: Optional[str]
+    pet_name: str
+    plan_name: str
+
+
+class PaymentProofConfirmRequest(BaseModel):
+    """Confirm the money arrived. `payment_reference` overrides the member's
+    reference; one of the two is required, so the payment can be traced."""
+
+    payment_reference: Optional[str] = Field(default=None, max_length=100)
+
+
+class PaymentProofRejectRequest(BaseModel):
+    """Shown to the member in the app, so write it for them."""
+
+    reason: str = Field(min_length=1, max_length=500)

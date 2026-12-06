@@ -4,6 +4,7 @@ from sqlalchemy.sql import func
 from app.database import Base
 import enum
 import uuid
+from datetime import datetime, timezone
 
 
 def gen_uuid():
@@ -534,6 +535,45 @@ class PaymentQrMethod(Base):
     sort_order = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class PaymentProofStatus(str, enum.Enum):
+    pending = "pending"
+    confirmed = "confirmed"
+    rejected = "rejected"
+
+
+class PaymentProofSubmission(Base):
+    """A member saying "I paid for this pet's plan by QR".
+
+    While one is pending the app shows "waiting for confirmation" instead of
+    the QR codes, so the member does not pay twice. The quote is snapshotted
+    here because the price can change between paying and an admin confirming:
+    the member paid what the app showed them, so that is what gets recorded.
+    """
+    __tablename__ = "payment_proof_submissions"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    member_id = Column(String, ForeignKey("members.id"), nullable=False, index=True)
+    pet_id = Column(String, ForeignKey("pets.id"), nullable=False, index=True)
+    plan_id = Column(String, ForeignKey("plans.id"), nullable=False)
+    quoted_amount_centavos = Column(Integer, nullable=False)
+    quoted_discount_centavos = Column(Integer, nullable=False, default=0)
+    reference_number = Column(String, nullable=True)
+    screenshot_url = Column(String, nullable=True)
+    status = Column(Enum(PaymentProofStatus), default=PaymentProofStatus.pending, nullable=False)
+    rejection_reason = Column(Text, nullable=True)
+    # Set on confirmation: the manual Payment the confirmation recorded.
+    payment_id = Column(String, ForeignKey("payments.id"), nullable=True)
+    reviewed_by_user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    # Set in Python, not by the database: "the pet's latest proof" is read by
+    # this column, and two submissions in the same second must still order.
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    member = relationship("Member")
+    pet = relationship("Pet")
+    plan = relationship("Plan")
 
 
 class Promo(Base):
