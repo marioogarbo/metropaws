@@ -629,13 +629,51 @@ class ApiService {
   }
 
   /// The QR codes to pay by while online payment is off, plus the server's
-  /// fallback message for when there are none to show.
-  static Future<PayByQr> fetchPayByQr() async {
+  /// fallback message for when there are none to show. With [petId], also
+  /// that pet's open proof of payment, so a member who already paid is told
+  /// to wait instead of being shown the codes again.
+  static Future<PayByQr> fetchPayByQr({String? petId}) async {
+    final uri = _uri(ApiConstants.payByQr);
     final res = await _client.get(
-      _uri(ApiConstants.payByQr),
+      petId == null ? uri : uri.replace(queryParameters: {'pet_id': petId}),
       headers: await _headers(),
     );
     return _decode(res, (j) => PayByQr.fromJson(j as Map<String, dynamic>));
+  }
+
+  /// Tell MetroPaws the member paid [target]'s plan by QR. The server records
+  /// the price it quotes right now, and refuses (409) while an earlier proof
+  /// for the pet is still being checked.
+  static Future<PaymentProof> submitPaymentProof(
+    ({String petId, String planId}) target,
+    PaymentProofInput input,
+  ) async {
+    final token = await AuthStorage.getToken();
+    final request = http.MultipartRequest(
+      'POST',
+      _uri(ApiConstants.paymentProofs),
+    );
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    request.fields['pet_id'] = target.petId;
+    request.fields['plan_id'] = target.planId;
+    final reference = input.referenceNumber.trim();
+    if (reference.isNotEmpty) request.fields['reference_number'] = reference;
+    final screenshot = input.screenshot;
+    if (screenshot != null) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'screenshot',
+          screenshot.bytes,
+          filename: 'screenshot.${screenshot.ext}',
+        ),
+      );
+    }
+    final streamed = await _client.send(request);
+    final res = await http.Response.fromStream(streamed);
+    return _decode(
+      res,
+      (j) => PaymentProof.fromJson(j as Map<String, dynamic>),
+    );
   }
 
   /// Feature flags read at app-shell startup: whether the Book tab should be

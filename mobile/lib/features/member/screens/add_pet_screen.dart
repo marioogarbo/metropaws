@@ -154,6 +154,11 @@ class _AddPetScreenState extends State<AddPetScreen> {
   /// plan once the money arrives — the member can never grant it themselves.
   bool _payByQrMode = false;
 
+  /// The "I've paid" step on the done screen. Sent straight through
+  /// ApiService, like every other call on this screen (it has no MemberBloc).
+  bool _sendingProof = false;
+  String? _proofError;
+
   // Post-activation payment tracking. The payment id MUST be kept: polling
   // GET /payments/{id} is what reconciles + activates the plan server-side
   // when the webhook never reaches this environment. Losing it once left a
@@ -218,6 +223,35 @@ class _AddPetScreenState extends State<AddPetScreen> {
       ApiService.fetchPayByQr().then<PayByQr?>((p) => p).catchError((_) => null);
 
   bool get _onlinePaymentOff => _payByQr?.paymentsEnabled == false;
+
+  /// The member says they paid by QR. Once the server has the proof, the done
+  /// step shows "payment sent" in place of the QR codes.
+  Future<void> _sendProof(PaymentProofInput input) async {
+    final petId = _createdPetId;
+    final planId = _selectedPlanId;
+    if (petId == null || planId == null || _sendingProof) return;
+    setState(() {
+      _sendingProof = true;
+      _proofError = null;
+    });
+    try {
+      final proof = await ApiService.submitPaymentProof(
+        (petId: petId, planId: planId),
+        input,
+      );
+      if (mounted) setState(() => _payByQr = _payByQr?.withProof(proof));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _proofError = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _proofError =
+            "Couldn't send your proof of payment. Check your connection and "
+            'try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _sendingProof = false);
+    }
+  }
 
   /// "Activate plan" would be untrue while payment is off: registering only
   /// creates the pet, and the plan waits for a payment an admin confirms.
@@ -711,6 +745,11 @@ class _AddPetScreenState extends State<AddPetScreen> {
           waiting: _pollTimer != null,
           payByQrMode: _payByQrMode,
           payByQr: _payByQr,
+          proofStep: ProofStep(
+            sending: _sendingProof,
+            error: _proofError,
+            onSubmit: _sendProof,
+          ),
         ),
     };
 
@@ -2601,6 +2640,7 @@ class _DoneStep extends StatelessWidget {
   final bool waiting;
   final bool payByQrMode;
   final PayByQr? payByQr;
+  final ProofStep proofStep;
 
   const _DoneStep({
     required this.petName,
@@ -2613,6 +2653,7 @@ class _DoneStep extends StatelessWidget {
     required this.waiting,
     required this.payByQrMode,
     required this.payByQr,
+    required this.proofStep,
   });
 
   bool get _isMonthly => cadence == 'monthly' && plan?.priceMonthly != null;
@@ -2638,8 +2679,13 @@ class _DoneStep extends StatelessWidget {
     final planName = plan?.name;
     final canPayByQr = payByQr?.methods.isNotEmpty ?? false;
 
+    final proofSent = payByQr?.hasPendingProof ?? false;
+
     final String intro;
-    if (!canPayByQr) {
+    if (proofSent) {
+      intro = '$who is registered. Their plan starts once we confirm your '
+          'payment.';
+    } else if (!canPayByQr) {
       intro = '$who is registered. Their plan is not active yet.';
     } else if (planName == null) {
       intro = '$who is registered. Pay by QR to activate their plan.';
@@ -2651,7 +2697,10 @@ class _DoneStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('One step left', style: tt.displaySmall),
+        Text(
+          proofSent ? 'Payment sent' : 'One step left',
+          style: tt.displaySmall,
+        ),
         const SizedBox(height: 6),
         Text(
           intro,
@@ -2662,6 +2711,7 @@ class _DoneStep extends StatelessWidget {
           amountPhp: quote?.finalPhp,
           petName: petName,
           payByQr: payByQr,
+          proofStep: proofStep,
         ),
       ],
     );

@@ -43,7 +43,18 @@ const _gcash = PaymentQrMethod(
 
 const _appLinksEvents = EventChannel('com.llfbandit.app_links/events');
 
-PlansLoaded _paymentsOff(List<PaymentQrMethod> methods) => PlansLoaded(
+const _pendingProof = PaymentProof(
+  id: 'proof-1',
+  petId: 'pet-1',
+  planId: 'plan-1',
+  quotedAmountCentavos: 254900,
+  status: 'pending',
+);
+
+PlansLoaded _paymentsOff(
+  List<PaymentQrMethod> methods, {
+  PaymentProof? proof,
+}) => PlansLoaded(
   plans: const [_plan],
   paymentsEnabled: false,
   quotes: const {'plan-1': _discountedQuote},
@@ -51,10 +62,11 @@ PlansLoaded _paymentsOff(List<PaymentQrMethod> methods) => PlansLoaded(
     paymentsEnabled: false,
     message: 'Please contact MetroPaws to arrange payment.',
     methods: methods,
+    proof: proof,
   ),
 );
 
-Future<void> _showPlans(WidgetTester tester, PlansLoaded state) async {
+Future<MemberBloc> _showPlans(WidgetTester tester, PlansLoaded state) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
@@ -85,6 +97,16 @@ Future<void> _showPlans(WidgetTester tester, PlansLoaded state) async {
   // ignore: invalid_use_of_visible_for_testing_member
   bloc.emit(state);
   await tester.pump();
+  return bloc;
+}
+
+Future<void> _openSheetAndAgree(WidgetTester tester) async {
+  await tester.tap(find.text('Pay by QR'));
+  // One frame to start the sheet's entrance, then let it finish.
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.tap(find.byType(Checkbox));
+  await tester.pump();
 }
 
 void main() {
@@ -100,12 +122,7 @@ void main() {
     (tester) async {
       await _showPlans(tester, _paymentsOff(const [_gcash]));
 
-      await tester.tap(find.text('Pay by QR'));
-      // One frame to start the sheet's entrance, then let it finish.
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      await tester.tap(find.byType(Checkbox));
-      await tester.pump();
+      await _openSheetAndAgree(tester);
 
       expect(tester.takeException(), isNull);
       expect(find.byType(AgreementCheckbox), findsOneWidget);
@@ -117,5 +134,43 @@ void main() {
     await _showPlans(tester, _paymentsOff(const []));
 
     expect(find.text('Unavailable'), findsOneWidget);
+  });
+
+  testWidgets('with proof already sent, the plan cannot be paid again', (
+    tester,
+  ) async {
+    await _showPlans(
+      tester,
+      _paymentsOff(const [_gcash], proof: _pendingProof),
+    );
+
+    expect(find.text('Payment sent'), findsOneWidget);
+    expect(find.text('Pay by QR'), findsNothing);
+  });
+
+  testWidgets('with proof already sent, the screen says it is waiting', (
+    tester,
+  ) async {
+    await _showPlans(
+      tester,
+      _paymentsOff(const [_gcash], proof: _pendingProof),
+    );
+
+    expect(find.text('Payment sent, waiting for confirmation'), findsOneWidget);
+  });
+
+  testWidgets('sending proof from the sheet swaps the QR codes for waiting', (
+    tester,
+  ) async {
+    final bloc = await _showPlans(tester, _paymentsOff(const [_gcash]));
+    await _openSheetAndAgree(tester);
+
+    // ignore: invalid_use_of_visible_for_testing_member
+    bloc.emit(PaymentProofSent(_pendingProof));
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('GCash'), findsNothing);
+    expect(find.text('Payment sent, waiting for confirmation'), findsWidgets);
   });
 }

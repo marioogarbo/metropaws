@@ -220,3 +220,16 @@ class PayoutSaveFailure extends MemberState {
   final String message;
   PayoutSaveFailure(this.message);
 }
+
+class PaymentProofSending extends MemberState {}
+
+/// The proof is with MetroPaws; the plan waits for an admin to confirm.
+class PaymentProofSent extends MemberState {
+  final PaymentProof proof;
+  PaymentProofSent(this.proof);
+}
+
+class PaymentProofFailed extends MemberState {
+  final String message;
+  PaymentProofFailed(this.message);
+}

@@ -1,3 +1,5 @@
+import '../../../core/models/pay_by_qr.dart';
+
 abstract class MemberEvent {}
 
 class MemberLoadRequested extends MemberEvent {}
@@ -6,7 +8,10 @@ class ProfilePhotoUpdateRequested extends MemberEvent {
   final List<int> photoBytes;
   final String photoExt;
 
-  ProfilePhotoUpdateRequested({required this.photoBytes, required this.photoExt});
+  ProfilePhotoUpdateRequested({
+    required this.photoBytes,
+    required this.photoExt,
+  });
 }
 
 /// Member-initiated account closure (App Store Guideline 5.1.1(v)).
@@ -200,5 +205,18 @@ class PayoutDetailsSubmitted extends MemberEvent {
     required this.accountName,
     required this.accountNumber,
     this.bankName,
+  });
+}
+
+/// The member says they paid [planId] for [petId] by QR (online payment off).
+class PaymentProofSubmitted extends MemberEvent {
+  final String petId;
+  final String planId;
+  final PaymentProofInput input;
+
+  PaymentProofSubmitted({
+    required this.petId,
+    required this.planId,
+    required this.input,
   });
 }
