@@ -219,6 +219,13 @@ class _AddPetScreenState extends State<AddPetScreen> {
 
   bool get _onlinePaymentOff => _payByQr?.paymentsEnabled == false;
 
+  /// "Activate plan" would be untrue while payment is off: registering only
+  /// creates the pet, and the plan waits for a payment an admin confirms.
+  String get _planStepLabel {
+    if (!_onlinePaymentOff) return 'Activate plan →';
+    return _payByQr!.methods.isEmpty ? 'Register pet →' : 'Register and pay by QR →';
+  }
+
   @override
   void dispose() {
     _pollTimer?.cancel();
@@ -808,7 +815,7 @@ class _AddPetScreenState extends State<AddPetScreen> {
           );
         }
         primary = MpButton(
-          label: 'Activate plan →',
+          label: _planStepLabel,
           loading: _isLoading,
           onPressed: (_selectedPlanId == null || !_agreementAccepted)
               ? null
@@ -2629,6 +2636,17 @@ class _DoneStep extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     final who = petName.isEmpty ? 'your pet' : petName;
     final planName = plan?.name;
+    final canPayByQr = payByQr?.methods.isNotEmpty ?? false;
+
+    final String intro;
+    if (!canPayByQr) {
+      intro = '$who is registered. Their plan is not active yet.';
+    } else if (planName == null) {
+      intro = '$who is registered. Pay by QR to activate their plan.';
+    } else {
+      intro = '$who is registered. Pay for the $planName plan by QR to '
+          'activate it.';
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2636,10 +2654,7 @@ class _DoneStep extends StatelessWidget {
         Text('One step left', style: tt.displaySmall),
         const SizedBox(height: 6),
         Text(
-          planName == null
-              ? '$who is registered. Pay by QR to activate their plan.'
-              : '$who is registered. Pay for the $planName plan by QR to '
-                  'activate it.',
+          intro,
           style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 24),

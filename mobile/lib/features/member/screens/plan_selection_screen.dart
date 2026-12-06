@@ -227,6 +227,7 @@ class _PlanSelectionScreenState extends State<PlanSelectionScreen> {
                   ?.add(const Duration(days: 365)),
               paymentsEnabled: _paymentsEnabled,
               busy: _isCheckoutLoading,
+              payByQr: _payByQr,
               onSelect: _onSelectPlan,
               cadence: _cadence,
               onCadenceChanged: (value) => setState(() => _cadence = value),
@@ -290,6 +291,9 @@ class _PlansBody extends StatelessWidget {
 
   /// A checkout is being created; every card waits.
   final bool busy;
+
+  /// The QR codes to pay by while online payment is off; null if unloaded.
+  final PayByQr? payByQr;
   final void Function(Plan) onSelect;
   final String cadence;
   final ValueChanged<String> onCadenceChanged;
@@ -302,6 +306,7 @@ class _PlansBody extends StatelessWidget {
     required this.activeUntil,
     required this.paymentsEnabled,
     required this.busy,
+    required this.payByQr,
     required this.onSelect,
     required this.cadence,
     required this.onCadenceChanged,
@@ -322,6 +327,15 @@ class _PlansBody extends StatelessWidget {
         final q = quotes[p.id];
         return q == null || q.eligible || q.isCurrent;
       }).toList();
+
+  bool get _canPayByQr => payByQr?.methods.isNotEmpty ?? false;
+
+  /// With no QR uploaded yet there is nothing to "pay by QR", so the notice
+  /// carries the server's contact-MetroPaws wording instead.
+  String get _paymentPausedNotice => _canPayByQr
+      ? 'Online payment is paused for now. Choose a plan to see how to pay '
+          'by QR. Only yearly plans can be paid this way.'
+      : payByQr?.message ?? kPayByQrUnavailableMessage;
 
   bool get _hiddenForBenefitsUsed =>
       plans.any((p) => quotes[p.id]?.eligibility == 'benefits_used');
@@ -353,8 +367,7 @@ class _PlansBody extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Online payment is paused for now. Choose a plan to see '
-                      'how to pay by QR. Only yearly plans can be paid this way.',
+                      _paymentPausedNotice,
                       style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ),
@@ -452,6 +465,7 @@ class _PlansBody extends StatelessWidget {
                   quote: quotes[plan.id],
                   paymentsEnabled: paymentsEnabled,
                   busy: busy,
+                  canPayByQr: _canPayByQr,
                   onSelect: () => onSelect(plan),
                   cadence: cadence,
                   petCadence: petCadence,
@@ -488,6 +502,9 @@ class _PlanCard extends StatelessWidget {
   final PlanQuote? quote;
   final bool paymentsEnabled;
   final bool busy;
+
+  /// Online payment is off and at least one QR code is uploaded.
+  final bool canPayByQr;
   final VoidCallback onSelect;
 
   /// 'annual' or 'monthly' — which price this card is quoting.
@@ -502,6 +519,7 @@ class _PlanCard extends StatelessWidget {
     required this.quote,
     required this.paymentsEnabled,
     required this.busy,
+    required this.canPayByQr,
     required this.onSelect,
     required this.cadence,
     required this.petCadence,
@@ -524,7 +542,8 @@ class _PlanCard extends StatelessWidget {
   /// them disabled.
   String _ctaLabel() {
     if (!paymentsEnabled) {
-      return (quote?.eligible ?? true) ? 'Pay by QR' : 'Current plan';
+      if (!(quote?.eligible ?? true)) return 'Current plan';
+      return canPayByQr ? 'Pay by QR' : 'Unavailable';
     }
     switch (quote?.eligibility ?? 'new') {
       case 'upgrade':
@@ -551,7 +570,8 @@ class _PlanCard extends StatelessWidget {
     // checkout re-validates and 409s with a human message).
     final isCurrent = quote?.isCurrent ?? false;
     final selectable = quote?.eligible ?? true;
-    final enabled = selectable && !busy;
+    final payable = paymentsEnabled || canPayByQr;
+    final enabled = payable && selectable && !busy;
 
     final cardBg = isFeatured
         ? (isDark ? AppDarkColors.goldBg : AppColors.goldLight)
