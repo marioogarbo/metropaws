@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/models/app_notification.dart';
 import '../../../core/models/member.dart';
 import '../../../core/models/paw_points.dart';
+import '../../../core/models/pay_by_qr.dart';
 import '../../../core/models/plan.dart';
 import '../../../core/models/plan_quote.dart';
 import '../../../core/models/reimbursement.dart';
@@ -256,6 +257,11 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
         ApiService.fetchPlanQuotes(petId: event.petId)
             .then<List<PlanQuote>>((q) => q)
             .catchError((_) => <PlanQuote>[]),
+        // Pay by QR is only used while online payment is off; a failure
+        // falls back to a contact-MetroPaws message rather than blocking.
+        ApiService.fetchPayByQr()
+            .then<PayByQr?>((p) => p)
+            .catchError((_) => null),
       ]);
       final quotes = {
         for (final q in results[2] as List<PlanQuote>) q.planId: q,
@@ -264,6 +270,7 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
         plans: results[0] as List<Plan>,
         paymentsEnabled: results[1] as bool,
         quotes: quotes,
+        payByQr: results[3] as PayByQr?,
       ));
     } catch (_) {
       emit(MemberFailure('Could not load plans.'));

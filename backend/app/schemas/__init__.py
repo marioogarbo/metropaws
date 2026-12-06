@@ -147,6 +147,9 @@ from app.schemas.settings import (
     DirectProviderPaymentUpdate,
     PackDiscountOut,
     PackDiscountUpdate,
+    PaymentQrMethodOut,
+    PaymentQrMethodOrderUpdate,
+    PayByQrOut,
 )
 from app.schemas.notifications import (
     NotificationOut,
@@ -158,6 +161,9 @@ __all__ = [
     "AdminPaymentOut",
     "AdminReimbursementOut",
     "AppSettingOut",
+    "PayByQrOut",
+    "PaymentQrMethodOrderUpdate",
+    "PaymentQrMethodOut",
     "AssignServiceRequest",
     "BookingCreate",
     "BookingEnabledUpdate",

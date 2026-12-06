@@ -64,6 +64,8 @@ class ApiConstants {
   static String activatePetPlan(String petId) => '/pets/$petId/activate-plan';
 
   static const paymentsEnabled = '/settings/payments-enabled';
+  // Company QR codes members scan while online payment is off.
+  static const payByQr = '/settings/pay-by-qr';
   // Feature flags read at startup (booking on standby until partner clinics).
   static const mobileConfig = '/settings/mobile-config';
 

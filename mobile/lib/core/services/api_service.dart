@@ -18,6 +18,7 @@ import '../models/paw_points.dart';
 import '../models/reimbursement.dart';
 import '../models/reimbursement_provider.dart';
 import '../models/app_notification.dart';
+import '../models/pay_by_qr.dart';
 import '../models/promo.dart';
 import 'auth_storage.dart';
 
@@ -625,6 +626,16 @@ class ApiService {
       res,
       (j) => (j as Map<String, dynamic>)['payments_enabled'] as bool,
     );
+  }
+
+  /// The QR codes to pay by while online payment is off, plus the server's
+  /// fallback message for when there are none to show.
+  static Future<PayByQr> fetchPayByQr() async {
+    final res = await _client.get(
+      _uri(ApiConstants.payByQr),
+      headers: await _headers(),
+    );
+    return _decode(res, (j) => PayByQr.fromJson(j as Map<String, dynamic>));
   }
 
   /// Feature flags read at app-shell startup: whether the Book tab should be

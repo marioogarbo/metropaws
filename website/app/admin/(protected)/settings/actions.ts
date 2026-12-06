@@ -101,6 +101,30 @@ export async function fetchSettingsAction(): Promise<AppSettings> {
   }
 }
 
+export interface PaymentQrMethod {
+  id: string;
+  label: string;
+  account_name: string;
+  image_url: string;
+  is_active: boolean;
+  sort_order: number;
+}
+
+export async function fetchPaymentQrMethodsAction(): Promise<PaymentQrMethod[]> {
+  const token = await getToken();
+  if (!token) return [];
+
+  try {
+    const res = await fetch(`${BACKEND_URL}/admin/payment-qr-methods`, {
+      headers: authHeader(token),
+      cache: "no-store",
+    });
+    return res.ok ? ((await res.json()) as PaymentQrMethod[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function updatePaymentGateAction(
   enabled: boolean,
 ): Promise<{ error: string | null }> {

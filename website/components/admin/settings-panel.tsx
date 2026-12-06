@@ -26,7 +26,7 @@ interface ToggleProps {
   label: string;
 }
 
-function Toggle({ checked, onChange, disabled, label }: ToggleProps) {
+export function Toggle({ checked, onChange, disabled, label }: ToggleProps) {
   return (
     <button
       type="button"
@@ -90,7 +90,7 @@ interface SectionProps {
   children: React.ReactNode;
 }
 
-function Section({ title, children }: SectionProps) {
+export function Section({ title, children }: SectionProps) {
   return (
     <section>
       <p className="text-sm text-[oklch(0.48_0.020_258)] font-semibold uppercase tracking-widest mb-3">
@@ -258,7 +258,7 @@ export function SettingsPanel({ initialSettings }: SettingsPanelProps) {
       <Section title="Enrollment Controls">
         <SettingRow
           label="Online Payment in the App"
-          description="When ON, members pay online in the app before their plan activates. When OFF, online payment is paused: members are told to contact MetroPaws, and an admin activates each plan from the member's page after collecting payment. Members can never activate a plan themselves."
+          description="When ON, members pay online in the app before their plan activates. When OFF, online payment is paused: members pay by scanning one of the QR codes under Pay by QR and send proof to MetroPaws, and an admin activates each plan from the member's page once the money has arrived. With no QR uploaded, members are told to contact MetroPaws. Members can never activate a plan themselves."
         >
           <div className="flex items-center gap-2">
             <div className="w-4 flex items-center justify-center">

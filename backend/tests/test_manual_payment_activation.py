@@ -9,7 +9,11 @@ import pytest
 
 from app import auth as auth_utils
 from app import models
-from app.routers.settings import MANUAL_PAYMENT_MESSAGE, PAYMENTS_ENABLED_KEY
+from app.routers.settings import (
+    CONTACT_FOR_PAYMENT_MESSAGE,
+    MANUAL_PAYMENT_MESSAGE,
+    PAYMENTS_ENABLED_KEY,
+)
 
 PLAN_PRICE = 2999
 HIGHER_PLAN_PRICE = 4999
@@ -72,7 +76,7 @@ def test_member_cannot_activate_a_plan_while_payments_are_off(client, db, member
     response = _activate_as_member(client, member, pet, plan)
 
     assert response.status_code == 403
-    assert response.json()["detail"] == MANUAL_PAYMENT_MESSAGE
+    assert response.json()["detail"] == CONTACT_FOR_PAYMENT_MESSAGE
     db.refresh(pet)
     assert pet.plan_id is None
 
@@ -85,11 +89,12 @@ def test_member_is_sent_to_checkout_while_payments_are_on(client, db, member, pe
     assert pet.plan_id is None
 
 
-def test_the_refusal_avoids_words_the_app_would_rewrite():
+@pytest.mark.parametrize("message", [MANUAL_PAYMENT_MESSAGE, CONTACT_FOR_PAYMENT_MESSAGE])
+def test_the_refusal_avoids_words_the_app_would_rewrite(message):
     """The app replaces any message mentioning these with a generic one."""
     rewritten_by_app = ("paymongo", "secret", "not set", "provider", "config", "environment")
 
-    assert not any(word in MANUAL_PAYMENT_MESSAGE.lower() for word in rewritten_by_app)
+    assert not any(word in message.lower() for word in rewritten_by_app)
 
 
 def test_checkout_tells_the_member_how_to_pay_while_payments_are_off(client, member, pet, plan, payments_off):
@@ -100,7 +105,7 @@ def test_checkout_tells_the_member_how_to_pay_while_payments_are_off(client, mem
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == MANUAL_PAYMENT_MESSAGE
+    assert response.json()["detail"] == CONTACT_FOR_PAYMENT_MESSAGE
 
 
 # --- The admin activates after collecting the money ---
