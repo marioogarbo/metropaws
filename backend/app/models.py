@@ -520,6 +520,22 @@ class AppSetting(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
 
+class PaymentQrMethod(Base):
+    """A company QR code (GCash, GoTyme, UnionBank, ...) members scan to pay
+    for a plan while online payment is switched off. Admin-managed on the
+    website's Settings page; the app shows the active ones, in sort order."""
+    __tablename__ = "payment_qr_methods"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    label = Column(String, nullable=False)
+    account_name = Column(String, nullable=False)
+    image_url = Column(String, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
 class Promo(Base):
     """A member-facing event or promo shown in the mobile app's Events tab
     (the Book tab's stand-in while booking is on standby — no partner clinics

@@ -56,3 +56,34 @@ class PackDiscountOut(BaseModel):
 class PackDiscountUpdate(BaseModel):
     enabled: bool
     percent: int = Field(ge=0, le=100)
+
+
+class PaymentQrMethodOut(BaseModel):
+    """One company QR code a member scans to pay while online payment is off."""
+
+    id: str
+    label: str
+    account_name: str
+    image_url: str
+    is_active: bool
+    sort_order: int
+
+    model_config = {"from_attributes": True}
+
+
+class PaymentQrMethodOrderUpdate(BaseModel):
+    """Every QR method id, in the order the app should show them."""
+
+    ids: list[str] = Field(min_length=1)
+
+
+class PayByQrOut(BaseModel):
+    """What the app's Pay by QR section shows.
+
+    `methods` holds the active QR codes, and is empty while online payment is
+    on. `message` is the text to show when there is nothing to scan.
+    """
+
+    payments_enabled: bool
+    message: str
+    methods: list[PaymentQrMethodOut]

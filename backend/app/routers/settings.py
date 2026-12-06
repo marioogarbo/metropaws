@@ -43,11 +43,38 @@ def get_direct_provider_payment_enabled(db: Session) -> bool:
 
 # Shown verbatim in-app while online payment is switched off. The app's
 # _friendlyPlanError rewrites any message mentioning a provider, config or
-# environment, so this must avoid those words to reach the member as written.
+# environment, so both must avoid those words to reach the member as written.
+#
+# Which one a member sees depends on whether an admin has uploaded a QR code:
+# telling someone to "scan one of our QR codes" when there are none would send
+# them looking for something that is not there.
 MANUAL_PAYMENT_MESSAGE = (
+    "Online payment is paused for now. Please pay by QR in the MetroPaws app: "
+    "open your pet's plan, scan one of our QR codes and pay the exact amount "
+    "shown, then send your proof of payment to MetroPaws. If you can't see the "
+    "QR codes, update the app. We'll activate the plan once your payment is "
+    "confirmed."
+)
+CONTACT_FOR_PAYMENT_MESSAGE = (
     "Online payment is paused for now. Please contact MetroPaws to arrange "
     "payment, and our team will activate your pet's plan."
 )
+
+
+def active_payment_qr_methods(db: Session) -> list[models.PaymentQrMethod]:
+    return (
+        db.query(models.PaymentQrMethod)
+        .filter(models.PaymentQrMethod.is_active == True)  # noqa: E712
+        .order_by(models.PaymentQrMethod.sort_order, models.PaymentQrMethod.created_at)
+        .all()
+    )
+
+
+def manual_payment_message(db: Session) -> str:
+    """The pay-outside-the-app instruction for a member, while payments are off."""
+    if active_payment_qr_methods(db):
+        return MANUAL_PAYMENT_MESSAGE
+    return CONTACT_FOR_PAYMENT_MESSAGE
 
 
 def get_payments_enabled(db: Session) -> bool:
@@ -78,6 +105,23 @@ def get_founding_50_claimed(db: Session) -> int:
 @router.get("/settings/payments-enabled", response_model=schemas.PaymentsEnabledOut)
 def read_payments_enabled(db: Session = Depends(get_db)):
     return {"payments_enabled": get_payments_enabled(db)}
+
+
+@router.get("/settings/pay-by-qr", response_model=schemas.PayByQrOut)
+def read_pay_by_qr(
+    current_user: models.User = Depends(auth_utils.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """The QR codes a member scans to pay for a plan while online payment is
+    off. Empty while online payment is on, so the app never offers two ways
+    to pay at once."""
+    payments_enabled = get_payments_enabled(db)
+    methods = [] if payments_enabled else active_payment_qr_methods(db)
+    return {
+        "payments_enabled": payments_enabled,
+        "message": manual_payment_message(db),
+        "methods": methods,
+    }
 
 
 @router.put(
