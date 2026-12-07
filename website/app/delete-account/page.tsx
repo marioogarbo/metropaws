@@ -110,6 +110,10 @@ function DeleteAccountContent() {
           <li>Your pets&rsquo; profiles, photos, and vaccination records</li>
           <li>Payout details (GCash or bank account information)</li>
           <li>In-app notifications and Paw Points history</li>
+          <li>
+            Payment screenshots and reference numbers you sent us as proof of a QR
+            payment
+          </li>
         </ul>
         <p className="text-sm text-(--color-ink) leading-relaxed mb-5">
           Photos and vaccination cards are removed from our storage, not merely
@@ -129,7 +133,10 @@ function DeleteAccountContent() {
           personal details rather than left identifying you. These are:
         </p>
         <ul className="text-sm text-(--color-ink) leading-relaxed mb-5 list-disc pl-5 space-y-2">
-          <li>Payment and membership records, required by Philippine tax regulations</li>
+          <li>
+            Payment and membership records, including the amount of any QR payment you
+            told us about, required by Philippine tax regulations
+          </li>
           <li>
             Reimbursement claims and the receipts supporting them &mdash; these are proof
             of money paid out, so they are kept as financial records

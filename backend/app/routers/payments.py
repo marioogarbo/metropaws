@@ -310,6 +310,17 @@ def _refuse_while_proof_pending(db: Session, member: models.Member, pet_id: str)
         raise HTTPException(status_code=409, detail=PROOF_ALREADY_SENT_MESSAGE)
 
 
+def detach_payment_proofs(db: Session, pet_id: str) -> None:
+    """Unlink a pet's proofs of payment before the pet is deleted.
+
+    Proofs are payment records and stay; only the link goes, or the delete
+    would fail on the foreign key (Postgres enforces it, SQLite tests don't).
+    """
+    db.query(models.PaymentProofSubmission).filter(
+        models.PaymentProofSubmission.pet_id == pet_id
+    ).update({models.PaymentProofSubmission.pet_id: None}, synchronize_session=False)
+
+
 def _optional_reference(reference_number: str | None) -> str | None:
     cleaned = (reference_number or "").strip()
     if len(cleaned) > PROOF_REFERENCE_MAX_LENGTH:

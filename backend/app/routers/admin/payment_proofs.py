@@ -21,6 +21,8 @@ from app.routers.payments import (
 
 router = APIRouter(tags=["admin"])
 
+PROOF_NOTIFICATION_TYPE = "payment_proof"
+
 PET_REMOVED_MESSAGE = (
     "The member has since removed this pet, so there is no plan to activate. "
     "Reject the proof and arrange a refund with the member."
@@ -133,6 +135,24 @@ def reject_payment_proof(
     proof.rejection_reason = reason
     proof.reviewed_by_user_id = current_user.id
     proof.reviewed_at = datetime.now(timezone.utc)
+    db.add(_rejection_notification(proof))
     db.commit()
     db.refresh(proof)
     return proof
+
+
+def _rejection_notification(proof: models.PaymentProofSubmission) -> models.Notification:
+    """The member's bell: their payment was not confirmed, and why. Written in
+    the same transaction as the rejection so one never exists without the other."""
+    pet_name = proof.pet.name if proof.pet else "your pet"
+    return models.Notification(
+        member_id=proof.member_id,
+        title="Payment not confirmed",
+        body=(
+            f"We couldn't confirm your QR payment for {pet_name}'s plan. "
+            f"{proof.rejection_reason} Open the plan in the app to pay again "
+            "or send new proof."
+        ),
+        type=PROOF_NOTIFICATION_TYPE,
+        reference_id=proof.id,
+    )

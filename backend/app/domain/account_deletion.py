@@ -13,7 +13,8 @@ the commitment already made to members:
      retain it for a longer period."
 
 So personal identifiers go, and the money trail stays. Payments,
-subscriptions, reimbursements and service logs are
+subscriptions, reimbursements, proofs of payment (minus screenshot and
+reference) and service logs are
 financial and audit records — BIR retention applies, and Agreement §21 says
 termination does not clear obligations incurred before it. Every one of those
 tables also carries a non-nullable FK to `members.id` (and `reimbursements`
@@ -26,6 +27,7 @@ hang from, and it no longer says who the person was.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
@@ -132,6 +134,37 @@ def _anonymize_pets(db: Session, member_id: str) -> tuple[int, int]:
     return len(pets), files_removed
 
 
+# Shown to an admin who opens a proof the member withdrew by closing the account.
+ACCOUNT_CLOSED_PROOF_REASON = "The member closed their account before this was checked."
+
+
+def _scrub_payment_proofs(db: Session, member_id: str) -> int:
+    """Keep each proof of payment as a record, without what identifies the payer.
+
+    The screenshot (a bank or e-wallet confirmation, often showing a name and
+    number) is deleted from storage and the reference number is cleared. The
+    amount, plan and dates stay: they are the payment record. A proof still
+    waiting for an admin is rejected, so it leaves the review queue — there is
+    no member left to activate a plan for.
+
+    Returns the number of files removed.
+    """
+    proofs = (
+        db.query(models.PaymentProofSubmission)
+        .filter(models.PaymentProofSubmission.member_id == member_id)
+        .all()
+    )
+    files_removed = 0
+    for proof in proofs:
+        files_removed += _purge_media(proof, ("screenshot_url",))
+        proof.reference_number = None
+        if proof.status == models.PaymentProofStatus.pending:
+            proof.status = models.PaymentProofStatus.rejected
+            proof.rejection_reason = ACCOUNT_CLOSED_PROOF_REASON
+            proof.reviewed_at = datetime.now(timezone.utc)
+    return files_removed
+
+
 def _purge_personal_only_rows(db: Session, member_id: str, user_id: str) -> dict[str, int]:
     """Delete the tables that hold personal content and no financial record."""
     notifications = (
@@ -170,7 +203,8 @@ def close_member_account(db: Session, member: models.Member, user: models.User) 
     counts = _purge_personal_only_rows(db, member_id, user.id)
     pets, pet_files = _anonymize_pets(db, member_id)
     counts["pets_anonymized"] = pets
-    counts["files_removed"] = pet_files + _anonymize_member(member)
+    proof_files = _scrub_payment_proofs(db, member_id)
+    counts["files_removed"] = pet_files + proof_files + _anonymize_member(member)
     _release_login(user)
 
     # Logged without the email — the point of the operation is that the address

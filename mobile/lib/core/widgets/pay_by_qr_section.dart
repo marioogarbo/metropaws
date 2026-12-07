@@ -116,11 +116,7 @@ class PayByQrSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (proof != null && proof.isRejected) ...[
-          _Notice(
-            text:
-                "We couldn't confirm your last payment: "
-                '${proof.rejectionReason ?? 'please contact MetroPaws.'}',
-          ),
+          PaymentProofRejected(proof: proof),
           const SizedBox(height: 16),
         ],
         _AmountCard(amountLabel: amountLabel, petName: _who),
@@ -233,6 +229,61 @@ class PaymentProofWaiting extends StatelessWidget {
             'Questions? Email ${ApiConstants.supportEmail}, or message us on '
             'Facebook or Viber.',
             style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The admin could not confirm the member's last proof of payment. Shown at
+/// the top of the plan list and above the QR codes, so the member learns it
+/// without having to open a plan first.
+class PaymentProofRejected extends StatelessWidget {
+  final PaymentProof proof;
+
+  const PaymentProofRejected({super.key, required this.proof});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.error),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline_rounded, size: 20, color: cs.error),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "We couldn't confirm your payment",
+                  style: tt.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  proof.rejectionReason ??
+                      'Please contact MetroPaws at '
+                          '${ApiConstants.supportEmail}.',
+                  style: tt.bodyMedium?.copyWith(color: cs.onSurface),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Check the amount and reference, then pay or send new '
+                  'proof below.',
+                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
           ),
         ],
       ),

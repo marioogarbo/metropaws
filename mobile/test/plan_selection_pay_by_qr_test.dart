@@ -173,4 +173,22 @@ void main() {
     expect(find.text('GCash'), findsNothing);
     expect(find.text('Payment sent, waiting for confirmation'), findsWidgets);
   });
+
+  testWidgets('a rejected proof is announced at the top of the plan list', (
+    tester,
+  ) async {
+    const rejected = PaymentProof(
+      id: 'proof-1',
+      petId: 'pet-1',
+      planId: 'plan-1',
+      quotedAmountCentavos: 254900,
+      status: 'rejected',
+      rejectionReason: 'Amount not received.',
+    );
+    await _showPlans(tester, _paymentsOff(const [_gcash], proof: rejected));
+
+    expect(find.text("We couldn't confirm your payment"), findsOneWidget);
+    expect(find.text('Amount not received.'), findsOneWidget);
+    expect(find.text('Pay by QR'), findsOneWidget);
+  });
 }

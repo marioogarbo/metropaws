@@ -120,6 +120,23 @@ def update_member_direct_pay(
     return member
 
 
+# Proofs of payment are payment records and belong to the member, so a
+# member who sent one is never hard-deleted (closing the account anonymises).
+MEMBER_HAS_PROOFS_MESSAGE = (
+    "This member has sent proof of a QR payment, which is a payment record "
+    "and must be kept. Deactivate the account instead of deleting it."
+)
+
+
+def _has_payment_proofs(db: Session, member_id: str) -> bool:
+    return (
+        db.query(models.PaymentProofSubmission.id)
+        .filter(models.PaymentProofSubmission.member_id == member_id)
+        .first()
+        is not None
+    )
+
+
 @router.delete("/members/{member_id}", status_code=204)
 def delete_member_admin(
     member_id: str,
@@ -129,6 +146,8 @@ def delete_member_admin(
     member = db.query(models.Member).filter(models.Member.id == member_id).first()
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
+    if _has_payment_proofs(db, member.id):
+        raise HTTPException(status_code=409, detail=MEMBER_HAS_PROOFS_MESSAGE)
     user = db.query(models.User).filter(models.User.id == member.user_id).first()
     db.delete(member)
     if user:

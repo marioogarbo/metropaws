@@ -413,3 +413,82 @@ def test_a_rejection_is_forgotten_once_the_pet_gets_its_plan(client, admin, memb
     )
 
     assert _proof_shown_to_member(client, member, pet) is None
+
+
+# --- Admin deletes (Postgres enforces the FK; SQLite doesn't, so check rows) ---
+
+
+def test_an_admin_pet_delete_keeps_the_proof_unlinked(client, db, admin, pet, submit, payments_off):
+    proof_id = submit().json()["id"]
+
+    response = client.delete(f"/admin/members/{pet.member_id}/pets/{pet.id}", headers=_headers(admin))
+
+    assert response.status_code == 204
+    assert db.query(models.PaymentProofSubmission).filter_by(id=proof_id).one().pet_id is None
+
+
+def test_an_admin_cannot_delete_a_member_who_sent_proof(client, db, admin, member, submit, payments_off):
+    proof_id = submit().json()["id"]
+
+    response = client.delete(f"/admin/members/{member.id}", headers=_headers(admin))
+
+    assert response.status_code == 409
+    assert db.query(models.PaymentProofSubmission).filter_by(id=proof_id).one().member_id == member.id
+
+
+# --- The member is told about a rejection ---
+
+
+def test_a_rejection_notifies_the_member_with_the_reason(client, db, admin, member, submit, payments_off):
+    proof_id = submit().json()["id"]
+
+    _reject(client, admin, proof_id, reason="Wrong amount.")
+
+    notification = db.query(models.Notification).filter_by(member_id=member.id).one()
+    assert notification.reference_id == proof_id
+    assert "Wrong amount." in notification.body
+
+
+def test_a_confirmation_sends_no_rejection_notice(client, db, admin, member, submit, payments_off):
+    _confirm(client, admin, submit().json()["id"])
+
+    assert db.query(models.Notification).filter_by(member_id=member.id, type="payment_proof").count() == 0
+
+
+# --- Account closure ---
+
+
+@pytest.fixture
+def closed_with_proof(client, db, member, submit, payments_off, local_uploads):
+    from app.domain.account_deletion import close_member_account
+
+    proof = submit(screenshot=("paid.png", PNG_BYTES, "image/png")).json()
+    stored = local_uploads / proof["screenshot_url"].removeprefix(f"{LOCAL_BASE_URL}/uploads/")
+    close_member_account(db, member, member.user)
+    db.flush()
+    return db.query(models.PaymentProofSubmission).filter_by(id=proof["id"]).one(), stored
+
+
+def test_closing_the_account_deletes_the_proof_screenshot(closed_with_proof):
+    proof, stored = closed_with_proof
+
+    assert proof.screenshot_url is None
+    assert not stored.exists()
+
+
+def test_closing_the_account_clears_the_reference(closed_with_proof):
+    proof, _ = closed_with_proof
+
+    assert proof.reference_number is None
+
+
+def test_closing_the_account_takes_a_pending_proof_out_of_the_queue(closed_with_proof):
+    proof, _ = closed_with_proof
+
+    assert proof.status == models.PaymentProofStatus.rejected
+
+
+def test_closing_the_account_keeps_the_amount_on_record(closed_with_proof):
+    proof, _ = closed_with_proof
+
+    assert proof.quoted_amount_centavos == PLAN_PRICE * 100

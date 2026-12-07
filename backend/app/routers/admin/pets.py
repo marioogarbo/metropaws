@@ -6,6 +6,7 @@ from app import models, schemas, auth as auth_utils
 from app.database import get_db
 from app.routers.payments import (
     ManualCharge,
+    detach_payment_proofs,
     quote_active_plans,
     record_manual_payment,
     require_eligible_quote,
@@ -62,6 +63,7 @@ def delete_pet_admin(
     ).first()
     if not pet:
         raise HTTPException(status_code=404, detail="Pet not found")
+    detach_payment_proofs(db, pet.id)
     db.delete(pet)
     db.commit()
 

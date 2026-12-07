@@ -348,6 +348,8 @@ class _PlansBody extends StatelessWidget {
   /// waits, so nothing on this screen invites a second payment.
   bool get _proofPending => payByQr?.hasPendingProof ?? false;
 
+  bool get _proofRejected => payByQr?.proof?.isRejected ?? false;
+
   /// With no QR uploaded yet there is nothing to "pay by QR", so the notice
   /// carries the server's contact-MetroPaws wording instead.
   String get _paymentPausedNotice => _canPayByQr
@@ -375,6 +377,11 @@ class _PlansBody extends StatelessWidget {
                 proof: payByQr!.proof!,
                 petName: petName,
               ),
+            )
+          else if (!paymentsEnabled && _proofRejected)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: PaymentProofRejected(proof: payByQr!.proof!),
             )
           else if (!paymentsEnabled)
             Container(

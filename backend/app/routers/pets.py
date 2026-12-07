@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app import models, schemas, auth as auth_utils
 from app import storage
+from app.routers.payments import detach_payment_proofs
 from app.routers.settings import get_payments_enabled, manual_payment_message
 from datetime import datetime
 
@@ -245,9 +246,7 @@ def delete_pet(
     db.query(models.ServiceLog).filter(models.ServiceLog.pet_id == pet.id).update(
         {models.ServiceLog.pet_id: None}, synchronize_session=False
     )
-    db.query(models.PaymentProofSubmission).filter(
-        models.PaymentProofSubmission.pet_id == pet.id
-    ).update({models.PaymentProofSubmission.pet_id: None}, synchronize_session=False)
+    detach_payment_proofs(db, pet.id)
 
     try:
         db.delete(pet)
