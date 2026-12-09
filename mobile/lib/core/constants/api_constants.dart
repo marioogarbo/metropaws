@@ -66,6 +66,8 @@ class ApiConstants {
   static const paymentsEnabled = '/settings/payments-enabled';
   // Company QR codes members scan while online payment is off.
   static const payByQr = '/settings/pay-by-qr';
+  // A member's "I paid by QR" for one pet's plan.
+  static const paymentProofs = '/payments/qr-proofs';
   // Feature flags read at startup (booking on standby until partner clinics).
   static const mobileConfig = '/settings/mobile-config';
 

@@ -135,16 +135,24 @@ class _PlanSelectionScreenState extends State<PlanSelectionScreen> {
   /// Online payment is off: the member pays the server-quoted annual price
   /// by QR and an admin activates the plan once the money arrives, so nothing
   /// is dispatched to the BLoC from here.
+  ///
+  /// The sheet is its own route, so it is handed the bloc explicitly: the
+  /// "I've paid" step dispatches through it and follows its states.
   void _openPayByQr(Plan plan) {
+    final bloc = context.read<MemberBloc>();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _PayByQrSheet(
-        plan: plan,
-        amountPhp: _quotes[plan.id]?.finalPhp,
-        petName: _cap(widget.pet.name),
-        payByQr: _payByQr,
+      builder: (_) => BlocProvider.value(
+        value: bloc,
+        child: _PayByQrSheet(
+          plan: plan,
+          petId: widget.pet.id,
+          amountPhp: _quotes[plan.id]?.finalPhp,
+          petName: _cap(widget.pet.name),
+          payByQr: _payByQr,
+        ),
       ),
     );
   }
@@ -166,6 +174,9 @@ class _PlanSelectionScreenState extends State<PlanSelectionScreen> {
             if (!state.paymentsEnabled) _cadence = 'annual';
             _screenState = _ScreenState.plans;
           });
+        } else if (state is PaymentProofSent) {
+          // The plan list swaps to "payment sent" too, not just the sheet.
+          setState(() => _payByQr = _payByQr?.withProof(state.proof));
         } else if (state is CheckoutLoading) {
           setState(() => _isCheckoutLoading = true);
         } else if (state is CheckoutReady) {
@@ -232,6 +243,7 @@ class _PlanSelectionScreenState extends State<PlanSelectionScreen> {
               cadence: _cadence,
               onCadenceChanged: (value) => setState(() => _cadence = value),
               petCadence: widget.pet.planCadence,
+              petName: _cap(widget.pet.name),
             ),
             if (_isCheckoutLoading)
               const ColoredBox(
@@ -298,6 +310,7 @@ class _PlansBody extends StatelessWidget {
   final String cadence;
   final ValueChanged<String> onCadenceChanged;
   final String petCadence;
+  final String petName;
 
   const _PlansBody({
     required this.plans,
@@ -311,6 +324,7 @@ class _PlansBody extends StatelessWidget {
     required this.cadence,
     required this.onCadenceChanged,
     required this.petCadence,
+    required this.petName,
   });
 
   /// Only offer the choice when at least one visible plan actually has a
@@ -329,6 +343,12 @@ class _PlansBody extends StatelessWidget {
       }).toList();
 
   bool get _canPayByQr => payByQr?.methods.isNotEmpty ?? false;
+
+  /// The member already sent proof of a QR payment for this pet: every plan
+  /// waits, so nothing on this screen invites a second payment.
+  bool get _proofPending => payByQr?.hasPendingProof ?? false;
+
+  bool get _proofRejected => payByQr?.proof?.isRejected ?? false;
 
   /// With no QR uploaded yet there is nothing to "pay by QR", so the notice
   /// carries the server's contact-MetroPaws wording instead.
@@ -350,7 +370,20 @@ class _PlansBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!paymentsEnabled)
+          if (!paymentsEnabled && _proofPending)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: PaymentProofWaiting(
+                proof: payByQr!.proof!,
+                petName: petName,
+              ),
+            )
+          else if (!paymentsEnabled && _proofRejected)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: PaymentProofRejected(proof: payByQr!.proof!),
+            )
+          else if (!paymentsEnabled)
             Container(
               width: double.infinity,
               margin: const EdgeInsets.only(bottom: 20),
@@ -466,6 +499,7 @@ class _PlansBody extends StatelessWidget {
                   paymentsEnabled: paymentsEnabled,
                   busy: busy,
                   canPayByQr: _canPayByQr,
+                  qrPaymentSent: _proofPending,
                   onSelect: () => onSelect(plan),
                   cadence: cadence,
                   petCadence: petCadence,
@@ -505,6 +539,9 @@ class _PlanCard extends StatelessWidget {
 
   /// Online payment is off and at least one QR code is uploaded.
   final bool canPayByQr;
+
+  /// Proof of a QR payment for this pet is waiting to be confirmed.
+  final bool qrPaymentSent;
   final VoidCallback onSelect;
 
   /// 'annual' or 'monthly' — which price this card is quoting.
@@ -520,6 +557,7 @@ class _PlanCard extends StatelessWidget {
     required this.paymentsEnabled,
     required this.busy,
     required this.canPayByQr,
+    required this.qrPaymentSent,
     required this.onSelect,
     required this.cadence,
     required this.petCadence,
@@ -543,6 +581,7 @@ class _PlanCard extends StatelessWidget {
   String _ctaLabel() {
     if (!paymentsEnabled) {
       if (!(quote?.eligible ?? true)) return 'Current plan';
+      if (qrPaymentSent) return 'Payment sent';
       return canPayByQr ? 'Pay by QR' : 'Unavailable';
     }
     switch (quote?.eligibility ?? 'new') {
@@ -570,7 +609,7 @@ class _PlanCard extends StatelessWidget {
     // checkout re-validates and 409s with a human message).
     final isCurrent = quote?.isCurrent ?? false;
     final selectable = quote?.eligible ?? true;
-    final payable = paymentsEnabled || canPayByQr;
+    final payable = paymentsEnabled || (canPayByQr && !qrPaymentSent);
     final enabled = payable && selectable && !busy;
 
     final cardBg = isFeatured
@@ -1148,12 +1187,14 @@ class _FailureBody extends StatelessWidget {
 /// appear only once it is ticked.
 class _PayByQrSheet extends StatefulWidget {
   final Plan plan;
+  final String petId;
   final int? amountPhp;
   final String petName;
   final PayByQr? payByQr;
 
   const _PayByQrSheet({
     required this.plan,
+    required this.petId,
     required this.amountPhp,
     required this.petName,
     required this.payByQr,
@@ -1165,11 +1206,50 @@ class _PayByQrSheet extends StatefulWidget {
 
 class _PayByQrSheetState extends State<_PayByQrSheet> {
   bool _agreementAccepted = false;
+  late PayByQr? _payByQr = widget.payByQr;
+  bool _sendingProof = false;
+  String? _proofError;
+
+  void _sendProof(PaymentProofInput input) =>
+      context.read<MemberBloc>().add(
+        PaymentProofSubmitted(
+          petId: widget.petId,
+          planId: widget.plan.id,
+          input: input,
+        ),
+      );
+
+  void _followProof(BuildContext context, MemberState state) {
+    if (state is PaymentProofSending) {
+      setState(() {
+        _sendingProof = true;
+        _proofError = null;
+      });
+    } else if (state is PaymentProofSent) {
+      setState(() {
+        _sendingProof = false;
+        _payByQr = _payByQr?.withProof(state.proof);
+      });
+    } else if (state is PaymentProofFailed) {
+      setState(() {
+        _sendingProof = false;
+        _proofError = state.message;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    return BlocListener<MemberBloc, MemberState>(
+      listener: _followProof,
+      child: _buildSheet(context),
+    );
+  }
+
+  Widget _buildSheet(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final proofPending = _payByQr?.hasPendingProof ?? false;
 
     return DraggableScrollableSheet(
       expand: false,
@@ -1185,7 +1265,14 @@ class _PayByQrSheetState extends State<_PayByQrSheet> {
           top: false,
           child: ListView(
             controller: scrollController,
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+            // A modal sheet does not resize for the keyboard; this keeps the
+            // "I've paid" reference field above it.
+            padding: EdgeInsets.fromLTRB(
+              24,
+              12,
+              24,
+              32 + MediaQuery.viewInsetsOf(context).bottom,
+            ),
             children: [
               Center(
                 child: Container(
@@ -1205,16 +1292,25 @@ class _PayByQrSheetState extends State<_PayByQrSheet> {
               const SizedBox(height: 4),
               Text(widget.plan.name, style: tt.headlineMedium),
               const SizedBox(height: 16),
-              AgreementCheckbox(
-                value: _agreementAccepted,
-                onChanged: (v) => setState(() => _agreementAccepted = v),
-              ),
-              const SizedBox(height: 16),
-              if (_agreementAccepted)
+              // Once proof is in nothing is about to be paid, so there is no
+              // agreement to re-confirm.
+              if (!proofPending) ...[
+                AgreementCheckbox(
+                  value: _agreementAccepted,
+                  onChanged: (v) => setState(() => _agreementAccepted = v),
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (_agreementAccepted || proofPending)
                 PayByQrSection(
                   amountPhp: widget.amountPhp,
                   petName: widget.petName,
-                  payByQr: widget.payByQr,
+                  payByQr: _payByQr,
+                  proofStep: ProofStep(
+                    sending: _sendingProof,
+                    error: _proofError,
+                    onSubmit: _sendProof,
+                  ),
                 )
               else
                 Text(

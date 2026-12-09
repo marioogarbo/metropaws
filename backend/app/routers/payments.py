@@ -1,8 +1,9 @@
 import json
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
@@ -10,13 +11,18 @@ from app import auth as auth_utils
 from app import config
 from app import models
 from app import paymongo
+from app import storage
 from app.domain import plan_term_utils
 from app.domain import pricing_utils
 from app.domain import subscription_utils
 from app import schemas
 from app.database import get_db
 from app.domain.plan_utils import grant_plan_to_member, grant_plan_to_pet
-from app.routers.settings import get_payments_enabled, manual_payment_message
+from app.routers.settings import (
+    get_payments_enabled,
+    manual_payment_message,
+    open_payment_proof,
+)
 
 logger = logging.getLogger("metropaws.payments")
 
@@ -62,6 +68,8 @@ async def create_checkout(
     )
     if not pet:
         raise HTTPException(status_code=404, detail="Pet not found")
+    # Online payment may come back while a QR payment is still being checked.
+    _refuse_while_proof_pending(db, member, pet.id)
 
     # Upgrade/renewal rules (plan_term_utils): mid-term only a strictly higher
     # plan with untouched benefits; same/lower plans wait for the renewal
@@ -271,6 +279,180 @@ def get_plan_quotes(
             raise HTTPException(status_code=404, detail="Pet not found")
 
     return quote_active_plans(db, member, pet)
+
+
+CENTAVOS_PER_PESO = 100
+PROOF_SCREENSHOT_TYPES = {"image/jpeg", "image/png", "image/webp"}
+PROOF_SCREENSHOT_SUBDIR = "payment_proofs"
+PROOF_REFERENCE_MAX_LENGTH = 100
+PROOF_ALREADY_SENT_MESSAGE = (
+    "We already have your proof of payment for this pet and are checking it. "
+    "Please don't pay again; we'll activate the plan once it is confirmed."
+)
+
+
+def _member_pet(db: Session, member: models.Member, pet_id: str) -> models.Pet:
+    pet = (
+        db.query(models.Pet)
+        .filter(models.Pet.id == pet_id, models.Pet.member_id == member.id)
+        .first()
+    )
+    if not pet:
+        raise HTTPException(status_code=404, detail="Pet not found")
+    return pet
+
+
+def _refuse_while_proof_pending(db: Session, member: models.Member, pet_id: str) -> None:
+    """The member already says they paid for this pet; a second payment would
+    be the double charge proofs exist to prevent."""
+    open_proof = open_payment_proof(db, member, pet_id)
+    if open_proof is not None and open_proof.status == models.PaymentProofStatus.pending:
+        raise HTTPException(status_code=409, detail=PROOF_ALREADY_SENT_MESSAGE)
+
+
+def detach_payment_proofs(db: Session, pet_id: str) -> None:
+    """Unlink a pet's proofs of payment before the pet is deleted.
+
+    Proofs are payment records and stay; only the link goes, or the delete
+    would fail on the foreign key (Postgres enforces it, SQLite tests don't).
+    """
+    db.query(models.PaymentProofSubmission).filter(
+        models.PaymentProofSubmission.pet_id == pet_id
+    ).update({models.PaymentProofSubmission.pet_id: None}, synchronize_session=False)
+
+
+def _optional_reference(reference_number: str | None) -> str | None:
+    cleaned = (reference_number or "").strip()
+    if len(cleaned) > PROOF_REFERENCE_MAX_LENGTH:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Reference number is too long (at most {PROOF_REFERENCE_MAX_LENGTH} characters).",
+        )
+    return cleaned or None
+
+
+# NOTE: declared BEFORE /{payment_id}, like /quotes.
+@router.post("/qr-proofs", response_model=schemas.PaymentProofOut, status_code=201)
+def submit_payment_proof(
+    pet_id: str = Form(...),
+    plan_id: str = Form(...),
+    reference_number: str | None = Form(None),
+    screenshot: UploadFile | None = File(None),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """The member says they paid a pet's annual plan by QR.
+
+    Only while online payment is off. Records the price the app showed them
+    (the server quote right now), and refuses a second proof while one is
+    still waiting, so a member cannot pay twice by accident. Grants nothing:
+    an admin confirms once the money has arrived.
+    """
+    if get_payments_enabled(db):
+        raise HTTPException(
+            status_code=400,
+            detail="Online payment is on, so there is nothing to send. Pay in the app instead.",
+        )
+    member = current_user.member
+    if not member:
+        raise HTTPException(status_code=403, detail="Only members can send proof of payment.")
+    pet = _member_pet(db, member, pet_id)
+    _refuse_while_proof_pending(db, member, pet.id)
+
+    quote = require_eligible_quote(db, pet, plan_id)
+    reference = _optional_reference(reference_number)
+    screenshot_url = (
+        storage.save_upload(screenshot, PROOF_SCREENSHOT_SUBDIR, PROOF_SCREENSHOT_TYPES)
+        if screenshot is not None
+        else None
+    )
+    proof = models.PaymentProofSubmission(
+        member_id=member.id,
+        pet_id=pet.id,
+        plan_id=quote.plan_id,
+        quoted_amount_centavos=quote.final_php * CENTAVOS_PER_PESO,
+        quoted_discount_centavos=quote.discount_php * CENTAVOS_PER_PESO,
+        reference_number=reference,
+        screenshot_url=screenshot_url,
+        status=models.PaymentProofStatus.pending,
+    )
+    db.add(proof)
+    db.commit()
+    db.refresh(proof)
+    return proof
+
+
+def require_eligible_quote(
+    db: Session, pet: models.Pet, plan_id: str
+) -> schemas.PlanQuoteOut:
+    """This pet's quote for an active plan it may buy now: 404 for an unknown
+    or inactive plan, 409 with the member-facing reason if it may not."""
+    quote = next(
+        (q for q in quote_active_plans(db, pet.member, pet) if q.plan_id == plan_id),
+        None,
+    )
+    if quote is None:
+        raise HTTPException(status_code=404, detail="Plan not found or inactive")
+    if not quote.eligible:
+        raise HTTPException(
+            status_code=409, detail=plan_term_utils.eligibility_message(quote.eligibility)
+        )
+    return quote
+
+
+@dataclass(frozen=True)
+class ManualCharge:
+    """Money an admin confirmed outside the app, in whole pesos."""
+
+    plan_id: str
+    amount_php: int
+    discount_php: int
+    reference: str
+    admin_id: str
+
+
+def record_manual_payment(
+    db: Session, pet: models.Pet, charge: ManualCharge
+) -> models.Payment:
+    """Record a paid manual Payment for a pet's plan and grant it.
+
+    The one path for every plan an admin activates by hand, whether from the
+    member's pet card or by confirming a proof of payment. Any proof still
+    waiting for this pet is confirmed with it, so the app stops showing
+    "waiting for confirmation" whichever way the admin activated.
+    """
+    payment = models.Payment(
+        member_id=pet.member_id,
+        plan_id=charge.plan_id,
+        pet_id=pet.id,
+        amount_php=charge.amount_php,
+        discount_php=charge.discount_php,
+        provider=models.MANUAL_PAYMENT_PROVIDER,
+        provider_payment_id=charge.reference,
+        status=models.PaymentStatus.pending,
+    )
+    db.add(payment)
+    db.flush()
+    _confirm_pending_proofs(db, payment, charge.admin_id)
+    apply_paid_payment(db, payment)
+    db.refresh(payment)
+    return payment
+
+
+def _confirm_pending_proofs(db: Session, payment: models.Payment, admin_id: str) -> None:
+    pending = (
+        db.query(models.PaymentProofSubmission)
+        .filter(
+            models.PaymentProofSubmission.pet_id == payment.pet_id,
+            models.PaymentProofSubmission.status == models.PaymentProofStatus.pending,
+        )
+        .all()
+    )
+    for proof in pending:
+        proof.status = models.PaymentProofStatus.confirmed
+        proof.payment_id = payment.id
+        proof.reviewed_by_user_id = admin_id
+        proof.reviewed_at = datetime.now(timezone.utc)
 
 
 def quote_active_plans(
