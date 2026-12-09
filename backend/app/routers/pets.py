@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app import models, schemas, auth as auth_utils
 from app import storage
-from app.routers.settings import MANUAL_PAYMENT_MESSAGE, get_payments_enabled
+from app.routers.settings import get_payments_enabled, manual_payment_message
 from datetime import datetime
 
 router = APIRouter(prefix="/pets", tags=["pets"])
@@ -281,5 +281,5 @@ def activate_plan(
             status_code=402,
             detail="Payment is required. Use POST /payments/checkout with pet_id to start checkout.",
         )
-    raise HTTPException(status_code=403, detail=MANUAL_PAYMENT_MESSAGE)
+    raise HTTPException(status_code=403, detail=manual_payment_message(db))
 

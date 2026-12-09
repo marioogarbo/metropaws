@@ -16,7 +16,7 @@ from app.domain import subscription_utils
 from app import schemas
 from app.database import get_db
 from app.domain.plan_utils import grant_plan_to_member, grant_plan_to_pet
-from app.routers.settings import MANUAL_PAYMENT_MESSAGE, get_payments_enabled
+from app.routers.settings import get_payments_enabled, manual_payment_message
 
 logger = logging.getLogger("metropaws.payments")
 
@@ -32,7 +32,7 @@ async def create_checkout(
     if not get_payments_enabled(db):
         raise HTTPException(
             status_code=400,
-            detail=MANUAL_PAYMENT_MESSAGE,
+            detail=manual_payment_message(db),
         )
 
     member = current_user.member

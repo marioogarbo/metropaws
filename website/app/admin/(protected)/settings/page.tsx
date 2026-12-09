@@ -1,9 +1,13 @@
 import { Settings } from "lucide-react";
-import { fetchSettingsAction } from "./actions";
+import { fetchPaymentQrMethodsAction, fetchSettingsAction } from "./actions";
 import { SettingsPanel } from "@/components/admin/settings-panel";
+import { PayByQrPanel } from "@/components/admin/pay-by-qr-panel";
 
 export default async function AdminSettingsPage() {
-  const settings = await fetchSettingsAction();
+  const [settings, qrMethods] = await Promise.all([
+    fetchSettingsAction(),
+    fetchPaymentQrMethodsAction(),
+  ]);
 
   return (
     <main className="max-w-3xl mx-auto px-6 py-12 flex flex-col gap-10">
@@ -20,6 +24,10 @@ export default async function AdminSettingsPage() {
       </div>
 
       <SettingsPanel initialSettings={settings} />
+      <PayByQrPanel
+        initialMethods={qrMethods}
+        paymentsEnabled={settings.require_payment}
+      />
     </main>
   );
 }
